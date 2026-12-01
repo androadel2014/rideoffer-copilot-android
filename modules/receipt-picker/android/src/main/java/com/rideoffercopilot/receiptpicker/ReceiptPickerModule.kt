@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * vc14: optional receipt photo for an expense (GasApp parity), on-device only.
  *
  * - Android 13+ : the system Photo Picker (MediaStore.ACTION_PICK_IMAGES).
- * - Android 10–12: the system document picker (ACTION_OPEN_DOCUMENT, image/*).
+ * - Android 10–12: the system document picker (ACTION_OPEN_DOCUMENT, image mime types).
  * Both hand back one image the driver chose, with no permission. The bytes are copied
  * into the app's private files dir (receipts/), which is not backed up (allowBackup=false),
  * never exported and never synced.
