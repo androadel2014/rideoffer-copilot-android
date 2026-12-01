@@ -5,22 +5,26 @@ import { formatPerDistance, getMarket, recordFormat } from '../../engine/market'
 import type { OfferRecord } from '../../engine/records';
 import { bumpHistory } from '../../state/appStore';
 import {
-  Button,
-  Card,
-  Chip,
+  Btn,
+  color,
   DistanceBar,
-  EmptyState,
-  KeyValue,
-  MetricTile,
-  RateHeadline,
-  Screen,
-  SectionLabel,
+  Empty,
+  font,
+  KV,
+  List,
+  NUMERIC_FAMILY,
+  Page,
+  Panel,
+  radius,
+  Section,
+  space,
   Stars,
-  TopBar,
-} from '../components';
+  Tag,
+  VerdictPanel,
+  zoneTone,
+} from '../ds';
 import { fmtDay, fmtMi, fmtMin, fmtMoney, fmtPerHour, fmtPerMile, fmtRating, fmtTime, platformLabel } from '../format';
 import { useNav } from '../navigation';
-import { colors, radius, space, type, zoneColor } from '../theme';
 
 const FIELD_LABELS: Record<string, string> = {
   fare: 'Fare',
@@ -39,6 +43,10 @@ const FIELD_LABELS: Record<string, string> = {
 
 const legSum = (a: number | null | undefined, b: number | null | undefined) => (b == null ? null : (a ?? 0) + b);
 
+/**
+ * vc15 Offer detail: hero verdict → "pay − car cost = net" receipt → trip legs →
+ * rider → ride → places → how well it was read.
+ */
 export function OfferDetailScreen({ id }: { id: number }) {
   const nav = useNav();
   const [o, setO] = useState<OfferRecord | null | undefined>(undefined);
@@ -47,18 +55,12 @@ export function OfferDetailScreen({ id }: { id: number }) {
     getOffer(id).then(setO, () => setO(null));
   }, [id]);
 
-  if (o === undefined)
-    return (
-      <Screen>
-        <TopBar title="Offer" onBack={nav.pop} />
-      </Screen>
-    );
+  if (o === undefined) return <Page title="Offer" onBack={nav.pop}>{null}</Page>;
   if (o === null) {
     return (
-      <Screen>
-        <TopBar title="Offer" onBack={nav.pop} />
-        <EmptyState title="Offer not found" body="It may have been deleted." />
-      </Screen>
+      <Page title="Offer" onBack={nav.pop}>
+        <Empty title="Offer not found" body="It may have been deleted." />
+      </Page>
     );
   }
 
@@ -88,179 +90,175 @@ export function OfferDetailScreen({ id }: { id: number }) {
     ]);
 
   return (
-    <Screen>
-      <TopBar
-        title="Offer details"
-        subtitle={`${fmtDay(o.ts)} · ${fmtTime(o.ts)} · ${platformLabel(o.platform)}${o.offerType ? ` · ${o.offerType}` : ''}`}
-        onBack={nav.pop}
-      />
-
-      {/* Verdict */}
-      <Card tone={o.verdict ?? 'CHECK'}>
-        <RateHeadline verdict={o.verdict} netPerHour={o.netPerHour} netPerMile={o.netPerMile} reason={o.reason} fmt={f} />
+    <Page
+      title="Offer"
+      subtitle={`${fmtDay(o.ts)} · ${fmtTime(o.ts)} · ${platformLabel(o.platform)}${o.offerType ? ` · ${o.offerType}` : ''}`}
+      onBack={nav.pop}
+    >
+      <VerdictPanel
+        size="hero"
+        verdict={o.verdict}
+        netPerHour={o.netPerHour}
+        netPerMile={o.netPerMile}
+        grossPerHour={o.grossPerHour}
+        grossPerMile={o.grossPerMile}
+        reason={o.reason}
+        rating={o.riderRating != null ? `★ ${fmtRating(o.riderRating, f)}` : null}
+        fmt={f}
+      >
         {o.flags.length ? (
-          <View style={styles.chips}>
+          <View style={styles.tags}>
             {o.flags.map((flag) => (
-              <Chip key={flag} label={flag} />
+              <Tag key={flag} label={flag} tone={color.warn} />
             ))}
           </View>
         ) : null}
-      </Card>
+      </VerdictPanel>
 
-      {/* At a glance */}
-      <View style={styles.tiles}>
-        <MetricTile label="Pay" value={fmtMoney(o.total ?? o.fare, f)} sub={hasBonus ? `Includes ${fmtMoney(o.surge, f)} bonus` : 'Fare shown'} emphasis />
-        <MetricTile label="Distance" value={fmtMi(totalMi, f)} sub="With pickup" emphasis />
-        <MetricTile label="Time" value={fmtMin(totalMin)} sub="With pickup" emphasis />
-      </View>
-
-      <SectionLabel>Pay</SectionLabel>
-      <Card style={styles.group}>
-        <KeyValue k="Fare shown" v={fmtMoney(o.fare, f)} mono />
-        {hasBonus ? (
-          <KeyValue
-            k="Bonus / surge"
-            sub={o.surgeIncluded ? 'Already included in the fare' : 'Shown separately on the card'}
-            v={`${o.surgeIncluded ? '' : '+'}${fmtMoney(o.surge, f)}`}
-            mono
-            tone={colors.great}
+      {/* Pay − car cost = net, as a receipt */}
+      <Section title="How the net was worked out">
+        <Panel pad="lg">
+          <ReceiptLine label="Fare shown" value={fmtMoney(o.fare, f)} />
+          {hasBonus ? (
+            <ReceiptLine
+              label="Bonus / surge"
+              sub={o.surgeIncluded ? 'Already included in the fare' : 'Shown separately on the card'}
+              value={`${o.surgeIncluded ? '' : '+'}${fmtMoney(o.surge, f)}`}
+              tone={color.great}
+            />
+          ) : null}
+          <ReceiptLine label="Total pay used for grading" value={fmtMoney(o.total, f)} strong />
+          <ReceiptLine
+            label="Car cost"
+            sub={costPerMile != null && o.effMi != null ? `${fmtMi(o.effMi, f)} × ${formatPerDistance(costPerMile, f)} (the rate in use when this offer came in)` : undefined}
+            value={o.cost != null ? `−${fmtMoney(o.cost, f)}` : '—'}
           />
-        ) : null}
-        <KeyValue k="Total pay used for grading" v={fmtMoney(o.total, f)} mono strong last />
-      </Card>
+          <View style={styles.receiptRule} />
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
+            <Text style={[font.overline, { flex: 1, color: color.text }]}>Net (what you keep)</Text>
+            <Text style={font.figure}>{fmtMoney(o.net, f)}</Text>
+          </View>
+        </Panel>
+        <List style={{ marginTop: space.xs }}>
+          <KV k="Net per hour" v={fmtPerHour(o.netPerHour, f)} />
+          <KV k={`Net per ${unitWord}`} v={fmtPerMile(o.netPerMile, f)} />
+          <KV k="Gross per hour (before car cost)" v={fmtPerHour(o.grossPerHour, f)} tone={color.text2} />
+          <KV k={`Gross per ${unitWord} (before car cost)`} v={fmtPerMile(o.grossPerMile, f)} tone={color.text2} />
+        </List>
+      </Section>
 
-      <SectionLabel>Distance and time</SectionLabel>
-      <Card style={styles.group}>
-        <View style={{ paddingTop: space(4), paddingBottom: space(2) }}>
+      <Section title="Distance and time">
+        <Panel pad="lg">
+          <View style={{ flexDirection: 'row', gap: space.md, marginBottom: space.lg }}>
+            <BigFact label="Total distance" value={fmtMi(totalMi, f)} />
+            <BigFact label="Total time" value={fmtMin(totalMin)} />
+          </View>
           <DistanceBar pickup={o.pickupMi} trip={o.tripMi} extra={returnMi} />
-        </View>
-        <LegRow label="Pickup" sub="Driving to the rider (unpaid)" dist={fmtMi(o.pickupMi, f)} time={fmtMin(o.pickupMin)} color={colors.accent} />
-        <LegRow label="Trip" sub="Rider on board" dist={fmtMi(o.tripMi, f)} time={fmtMin(o.tripMin)} color={colors.great} />
-        <LegRow label="Total" sub="All the numbers use this" dist={fmtMi(totalMi, f)} time={fmtMin(totalMin)} strong last={returnMi == null} />
-        {returnMi != null ? (
-          <>
-            <LegRow label="Dead-zone return" sub="Drive back, added by your zone settings" dist={`+${fmtMi(returnMi, f)}`} time={`+${fmtMin(returnMin)}`} color={colors.dead} />
-            <LegRow label="Graded on" sub="Total + return" dist={fmtMi(o.effMi, f)} time={fmtMin(o.effMin)} strong last />
-          </>
-        ) : null}
-      </Card>
+        </Panel>
+        <List style={{ marginTop: space.xs }}>
+          <Leg label="Pickup" sub="Driving to the rider (unpaid)" dist={fmtMi(o.pickupMi, f)} time={fmtMin(o.pickupMin)} tone={color.info} />
+          <Leg label="Trip" sub="Rider on board" dist={fmtMi(o.tripMi, f)} time={fmtMin(o.tripMin)} tone={color.text} />
+          <Leg label="Total" sub="All the numbers use this" dist={fmtMi(totalMi, f)} time={fmtMin(totalMin)} strong />
+          {returnMi != null ? (
+            <Leg label="Dead-zone return" sub="Drive back, added by your zone settings" dist={`+${fmtMi(returnMi, f)}`} time={`+${fmtMin(returnMin)}`} tone={color.zoneDead} />
+          ) : null}
+          {returnMi != null ? <Leg label="Graded on" sub="Total + return" dist={fmtMi(o.effMi, f)} time={fmtMin(o.effMin)} strong /> : null}
+        </List>
+      </Section>
 
-      <SectionLabel>Rider</SectionLabel>
-      <Card style={styles.group}>
-        <View style={[styles.riderRow]}>
-          <Text style={[type.small, { flex: 1 }]}>Star rating</Text>
-          <Stars rating={o.riderRating} label={o.riderRating != null ? fmtRating(o.riderRating, f) : undefined} />
-        </View>
-        <Text style={[type.tiny, { paddingBottom: space(4) }]}>Rider names are never read into History, exports or sync.</Text>
-      </Card>
+      <Section title="Rider">
+        <Panel pad="lg">
+          <Stars rating={o.riderRating} label={o.riderRating != null ? fmtRating(o.riderRating, f) : undefined} size={24} />
+          <Text style={[font.caption, { marginTop: space.sm }]}>Rider names are never read into History, exports or sync.</Text>
+        </Panel>
+      </Section>
 
-      <SectionLabel>How these numbers were worked out</SectionLabel>
-      <Card style={styles.group}>
-        <KeyValue k="Total pay" v={fmtMoney(o.total, f)} mono />
-        <KeyValue
-          k="Car cost"
-          sub={costPerMile != null && o.effMi != null ? `${fmtMi(o.effMi, f)} × ${formatPerDistance(costPerMile, f)} (the rate in use when this offer came in)` : undefined}
-          v={o.cost != null ? `−${fmtMoney(o.cost, f)}` : '—'}
-          mono
-        />
-        <KeyValue k="Net (what you keep)" v={fmtMoney(o.net, f)} mono strong />
-        <KeyValue k="Net per hour" v={fmtPerHour(o.netPerHour, f)} mono />
-        <KeyValue k={`Net per ${unitWord}`} v={fmtPerMile(o.netPerMile, f)} mono />
-        <KeyValue k="Gross per hour (before car cost)" v={fmtPerHour(o.grossPerHour, f)} mono />
-        <KeyValue k={`Gross per ${unitWord} (before car cost)`} v={fmtPerMile(o.grossPerMile, f)} mono last />
-      </Card>
+      <Section title="Ride">
+        <List>
+          <KV k="App" v={platformLabel(o.platform)} />
+          <KV k="Ride type" v={o.offerType ?? 'Not shown'} />
+          <KV k="Multiple stops" v={o.multiStop ? 'Yes' : 'No'} />
+          <KV k="Market" sub={`${f.currency} · ${f.unit === 'km' ? 'kilometres' : 'miles'}`} v={o.market ? getMarket(o.market).name : 'United States'} />
+        </List>
+      </Section>
 
-      <SectionLabel>Ride</SectionLabel>
-      <Card style={styles.group}>
-        <KeyValue k="App" v={platformLabel(o.platform)} />
-        <KeyValue k="Ride type" v={o.offerType ?? 'Not shown'} />
-        <KeyValue k="Multiple stops" v={o.multiStop ? 'Yes' : 'No'} />
-        <KeyValue k="Market" sub={`${f.currency} · ${f.unit === 'km' ? 'kilometres' : 'miles'}`} v={o.market ? getMarket(o.market).name : 'United States'} last />
-      </Card>
+      <Section title="Places (as shown on the offer)">
+        <List>
+          <KV k="Pickup area" v={o.pickupArea ?? 'Not read'} />
+          <KV k="Dropoff area" v={o.dropoffArea ?? 'Not read'} />
+          <View style={styles.zoneRow}>
+            <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: zoneTone(o.zoneClass) }} />
+            <Text style={font.bodyStrong}>
+              {o.zoneClass === 'hot' ? 'Hot zone' : o.zoneClass === 'dead' ? 'Dead zone' : 'Neutral zone'}
+              {o.zoneKeyword ? ` (matched "${o.zoneKeyword}")` : ''}
+            </Text>
+          </View>
+        </List>
+      </Section>
 
-      <SectionLabel>Places (as shown on the offer)</SectionLabel>
-      <Card style={styles.group}>
-        <KeyValue k="Pickup area" v={o.pickupArea ?? 'Not read'} />
-        <KeyValue k="Dropoff area" v={o.dropoffArea ?? 'Not read'} />
-        <View style={styles.zoneRow}>
-          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: zoneColor(o.zoneClass) }} />
-          <Text style={type.bodyStrong}>
-            {o.zoneClass === 'hot' ? 'Hot zone' : o.zoneClass === 'dead' ? 'Dead zone' : 'Neutral zone'}
-            {o.zoneKeyword ? ` (matched "${o.zoneKeyword}")` : ''}
-          </Text>
-        </View>
-      </Card>
-
-      <SectionLabel>How well the offer was read</SectionLabel>
-      <Card style={styles.group}>
-        <KeyValue k="Confidence" v={`${Math.round(o.confidence * 100)}%`} />
-        <KeyValue
-          k="How it was read"
-          v={o.readPath === 'primary' ? 'Section by section' : 'Whole offer at once'}
-          last={!o.fallbackFields.length}
-        />
-        {o.fallbackFields.length ? (
-          <KeyValue k="Read from the whole offer" v={o.fallbackFields.map((x) => FIELD_LABELS[x] ?? x).join(', ')} last />
-        ) : null}
-        <Text style={[type.label, { marginTop: space(3), marginBottom: space(2) }]}>Text read from the offer</Text>
+      <Section title="How well the offer was read">
+        <List>
+          <KV k="Confidence" v={`${Math.round(o.confidence * 100)}%`} />
+          <KV k="How it was read" v={o.readPath === 'primary' ? 'Section by section' : 'Whole offer at once'} />
+          {o.fallbackFields.length ? <KV k="Read from the whole offer" v={o.fallbackFields.map((x) => FIELD_LABELS[x] ?? x).join(', ')} /> : null}
+        </List>
+        <Text style={[font.overline, { marginTop: space.lg, marginBottom: space.xs, paddingHorizontal: space.xxs }]}>Text read from the offer</Text>
         <View style={styles.raw}>
-          <Text selectable style={type.mono}>
+          <Text selectable style={font.mono}>
             {o.rawText || '(empty)'}
           </Text>
         </View>
-        <Text style={[type.tiny, { marginTop: space(2), marginBottom: space(4) }]}>Rider names are removed before saving and appear as [rider].</Text>
-      </Card>
+        <Text style={[font.caption, { marginTop: space.xs, paddingHorizontal: space.xxs }]}>Rider names are removed before saving and appear as [rider].</Text>
+      </Section>
 
-      <Button label="Delete this offer" variant="danger" onPress={confirmDelete} style={{ marginTop: space(8) }} />
-    </Screen>
+      <Btn label="Delete this offer" kind="danger" onPress={confirmDelete} style={{ marginTop: space.x3 }} />
+    </Page>
   );
 }
 
-function LegRow({
-  label,
-  sub,
-  dist,
-  time,
-  color,
-  strong,
-  last,
-}: {
-  label: string;
-  sub: string;
-  dist: string;
-  time: string;
-  color?: string;
-  strong?: boolean;
-  last?: boolean;
-}) {
+function ReceiptLine({ label, sub, value, strong, tone }: { label: string; sub?: string; value: string; strong?: boolean; tone?: string }) {
   return (
-    <View style={[styles.leg, !last && styles.legBorder]}>
-      <View style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, backgroundColor: color ?? 'transparent' }} />
+    <View style={styles.receiptLine}>
+      <View style={{ flex: 1, paddingRight: space.sm }}>
+        <Text style={[font.body, strong ? { color: color.text, fontWeight: '700' } : null]}>{label}</Text>
+        {sub ? <Text style={[font.caption, { marginTop: 2 }]}>{sub}</Text> : null}
+      </View>
+      <Text style={[styles.receiptValue, strong && { fontSize: 24 }, tone ? { color: tone } : null]}>{value}</Text>
+    </View>
+  );
+}
+
+function BigFact({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={{ flex: 1 }}>
+      <Text style={font.overline}>{label}</Text>
+      <Text style={[font.figureSm, { marginTop: 2 }]}>{value}</Text>
+    </View>
+  );
+}
+
+function Leg({ label, sub, dist, time, tone, strong }: { label: string; sub: string; dist: string; time: string; tone?: string; strong?: boolean }) {
+  return (
+    <View style={styles.leg}>
+      <View style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, backgroundColor: tone ?? 'transparent' }} />
       <View style={{ flex: 1 }}>
-        <Text style={[type.bodyStrong, strong && { fontSize: 17 }]}>{label}</Text>
-        <Text style={[type.tiny, { marginTop: 2 }]}>{sub}</Text>
+        <Text style={[font.bodyStrong, strong && { fontSize: 17 }]}>{label}</Text>
+        <Text style={[font.caption, { marginTop: 2 }]}>{sub}</Text>
       </View>
       <View style={{ alignItems: 'flex-end' }}>
-        <Text style={[type.bodyStrong, { fontVariant: ['tabular-nums'] }, strong && { fontSize: 18, fontWeight: '800' }]}>{dist}</Text>
-        <Text style={[type.small, { fontVariant: ['tabular-nums'] }]}>{time}</Text>
+        <Text style={[strong ? font.stat : font.statSm]}>{dist}</Text>
+        <Text style={[font.caption, { fontVariant: ['tabular-nums'] }]}>{time}</Text>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2), marginTop: space(4) },
-  tiles: { flexDirection: 'row', gap: space(2), marginTop: space(3) },
-  group: { paddingVertical: 0 },
-  leg: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingVertical: space(3), minHeight: 56 },
-  legBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderHi },
-  riderRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: space(4) },
-  zoneRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: space(4) },
-  raw: {
-    backgroundColor: colors.bgElevated,
-    borderRadius: radius.sm,
-    padding: space(3),
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.md },
+  receiptLine: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingVertical: space.xs },
+  receiptValue: { fontFamily: NUMERIC_FAMILY, fontSize: 19, fontWeight: '700', color: color.text, fontVariant: ['tabular-nums'] },
+  receiptRule: { height: 2, backgroundColor: color.stroke, marginVertical: space.sm, borderRadius: 1 },
+  leg: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 64, paddingVertical: space.sm, paddingHorizontal: space.lg },
+  zoneRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 56, paddingHorizontal: space.lg },
+  raw: { backgroundColor: color.layer1, borderRadius: radius.md, padding: space.md },
 });

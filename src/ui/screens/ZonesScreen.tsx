@@ -1,17 +1,17 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { DEFAULT_ZONES } from '../../config/defaults';
 import { matchZone } from '../../engine/zones';
 import type { Zone, ZoneClass } from '../../engine/types';
 import { useStore } from '../../state/createStore';
 import { saveZones, settingsStore } from '../../state/settingsStore';
-import { Button, Card, Notice, Screen, SectionLabel, Segmented, TextField, TopBar } from '../components';
+import { Banner, Btn, color, font, List, Page, Panel, radius, Section, Segment, space, TextBox, zoneTone } from '../ds';
 import { useNav } from '../navigation';
-import { colors, radius, space, type, zoneColor } from '../theme';
 
 const CLASS_LABEL: Record<ZoneClass, string> = { hot: 'Hot', neutral: 'Neutral', dead: 'Dead' };
 const NEXT: Record<ZoneClass, ZoneClass> = { hot: 'neutral', neutral: 'dead', dead: 'hot' };
 
+/** vc15 Zones: add → test a dropoff → your zones by class. */
 export function ZonesScreen() {
   const nav = useNav();
   const zones = useStore(settingsStore, (s) => s.zones);
@@ -36,95 +36,99 @@ export function ZonesScreen() {
   const test = testText.trim() ? matchZone(testText, zones) : null;
 
   return (
-    <Screen>
-      <TopBar title="Zones" onBack={nav.pop} />
-      <Text style={type.body}>
-        The dropoff on each offer is checked against these place names (whole words, any capitalisation; the longest
-        match wins). Ending in a dead zone counts the drive back as part of the ride.
+    <Page title="Zones" subtitle="Where trips end" onBack={nav.pop}>
+      <Text style={font.body}>
+        The dropoff on each offer is checked against these place names (whole words, any capitalisation; the longest match wins). Ending in a dead
+        zone counts the drive back as part of the ride.
       </Text>
 
-      <SectionLabel>Add a zone</SectionLabel>
-      <Card style={{ gap: space(2) }}>
-        <TextField label="Word or place name" value={keyword} onChangeText={setKeyword} placeholder="e.g. Gainesville" autoCapitalize="words" />
-        <Segmented
-          options={[
-            { value: 'hot', label: 'Hot' },
-            { value: 'neutral', label: 'Neutral' },
-            { value: 'dead', label: 'Dead' },
-          ]}
-          value={cls}
-          onChange={setCls}
-        />
-        {error ? <Text style={[type.small, { color: colors.ok }]}>{error}</Text> : null}
-        <Button label="Add zone" onPress={add} style={{ marginTop: space(2) }} />
-      </Card>
+      <Section title="Add a zone">
+        <List>
+          <TextBox label="Word or place name" value={keyword} onChangeText={setKeyword} placeholder="e.g. Gainesville" autoCapitalize="words" />
+        </List>
+        <View style={styles.classPick}>
+          {(['hot', 'neutral', 'dead'] as ZoneClass[]).map((c) => {
+            const active = c === cls;
+            return (
+              <Pressable
+                key={c}
+                onPress={() => setCls(c)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                style={[styles.classBtn, active && { backgroundColor: color.layer3, borderColor: zoneTone(c) }]}
+              >
+                <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: zoneTone(c) }} />
+                <Text style={[font.bodyStrong, { color: active ? color.text : color.text2 }]}>{CLASS_LABEL[c]}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        {error ? <Text style={[font.caption, { color: color.warn, marginTop: space.xs }]}>{error}</Text> : null}
+        <Btn label="Add zone" onPress={add} style={{ marginTop: space.sm }} />
+      </Section>
 
-      <SectionLabel>Test a dropoff</SectionLabel>
-      <Card>
-        <TextField label="Dropoff text" value={testText} onChangeText={setTestText} placeholder="e.g. Main St, Warrenton, VA" autoCapitalize="words" />
+      <Section title="Test a dropoff">
+        <List>
+          <TextBox label="Dropoff text" value={testText} onChangeText={setTestText} placeholder="e.g. Main St, Warrenton, VA" autoCapitalize="words" />
+        </List>
         {test ? (
-          <Text style={[type.bodyStrong, { color: zoneColor(test.zoneClass), marginTop: space(2) }]}>
-            {CLASS_LABEL[test.zoneClass]} zone{test.keyword ? ` (matched "${test.keyword}")` : ' (no match: neutral)'}
-          </Text>
+          <Panel pad="md" style={[styles.result, { borderColor: zoneTone(test.zoneClass) }]}>
+            <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: zoneTone(test.zoneClass) }} />
+            <Text style={[font.subheading, { flex: 1 }]}>
+              {CLASS_LABEL[test.zoneClass]} zone
+              <Text style={[font.caption, { color: color.text2 }]}>{test.keyword ? `  matched "${test.keyword}"` : '  no match: neutral'}</Text>
+            </Text>
+          </Panel>
         ) : null}
-      </Card>
+      </Section>
 
-      <SectionLabel>Your zones</SectionLabel>
-      <Segmented
-        options={(['hot', 'neutral', 'dead'] as ZoneClass[]).map((c) => ({
-          value: c,
-          label: `${CLASS_LABEL[c]} (${zones.filter((z) => z.zoneClass === c).length})`,
-        }))}
-        value={filter}
-        onChange={setFilter}
-      />
-      <View style={{ marginTop: space(3), gap: space(2) }}>
-        {shown.length === 0 ? (
-          <Notice title={`No ${CLASS_LABEL[filter].toLowerCase()} zones`} body="Add one above. Dropoffs that match nothing are treated as neutral." />
-        ) : (
-          shown.map((z) => (
-            <View
-              key={z.id}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                backgroundColor: colors.surface,
-                borderRadius: radius.md,
-                borderWidth: 1,
-                borderColor: colors.border,
-                paddingLeft: space(4),
-                minHeight: 64,
-              }}
-            >
-              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: zoneColor(z.zoneClass), marginRight: space(3) }} />
-              <Text style={[type.bodyStrong, { flex: 1 }]} numberOfLines={1}>
-                {z.keyword}
-              </Text>
-              <Pressable
-                onPress={() => void saveZones(zones.map((x) => (x.id === z.id ? { ...x, zoneClass: NEXT[x.zoneClass] } : x)))}
-                accessibilityRole="button"
-                accessibilityLabel={`Change ${z.keyword} to ${CLASS_LABEL[NEXT[z.zoneClass]]}`}
-                style={({ pressed }) => [{ minHeight: 64, justifyContent: 'center', paddingHorizontal: space(3) }, pressed && { opacity: 0.6 }]}
-              >
-                <Text style={{ color: colors.accent, fontWeight: '600', fontSize: 15 }}>Make {CLASS_LABEL[NEXT[z.zoneClass]]}</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => void saveZones(zones.filter((x) => x.id !== z.id))}
-                accessibilityRole="button"
-                accessibilityLabel={`Remove ${z.keyword}`}
-                style={({ pressed }) => [{ minHeight: 64, justifyContent: 'center', paddingHorizontal: space(4) }, pressed && { opacity: 0.6 }]}
-              >
-                <Text style={{ color: colors.bad, fontWeight: '600', fontSize: 15 }}>Remove</Text>
-              </Pressable>
-            </View>
-          ))
-        )}
-      </View>
+      <Section title="Your zones">
+        <Segment
+          options={(['hot', 'neutral', 'dead'] as ZoneClass[]).map((c) => ({
+            value: c,
+            label: `${CLASS_LABEL[c]} (${zones.filter((z) => z.zoneClass === c).length})`,
+          }))}
+          value={filter}
+          onChange={setFilter}
+        />
+        <View style={{ marginTop: space.sm }}>
+          {shown.length === 0 ? (
+            <Banner title={`No ${CLASS_LABEL[filter].toLowerCase()} zones`} body="Add one above. Dropoffs that match nothing are treated as neutral." />
+          ) : (
+            <List>
+              {shown.map((z) => (
+                <View key={z.id} style={styles.zoneRow}>
+                  <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: zoneTone(z.zoneClass) }} />
+                  <Text style={[font.bodyStrong, { flex: 1 }]} numberOfLines={1}>
+                    {z.keyword}
+                  </Text>
+                  <Pressable
+                    onPress={() => void saveZones(zones.map((x) => (x.id === z.id ? { ...x, zoneClass: NEXT[x.zoneClass] } : x)))}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Change ${z.keyword} to ${CLASS_LABEL[NEXT[z.zoneClass]]}`}
+                    style={({ pressed }) => [styles.rowAct, pressed && { opacity: 0.6 }]}
+                  >
+                    <Text style={styles.actText}>Make {CLASS_LABEL[NEXT[z.zoneClass]]}</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => void saveZones(zones.filter((x) => x.id !== z.id))}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${z.keyword}`}
+                    style={({ pressed }) => [styles.rowAct, styles.removeAct, pressed && { opacity: 0.6 }]}
+                  >
+                    <Text style={[styles.actText, { color: color.bad }]}>Remove</Text>
+                  </Pressable>
+                </View>
+              ))}
+            </List>
+          )}
+        </View>
+      </Section>
 
-      <Button
+      <Btn
         label="Reset to DC-area defaults"
-        variant="ghost"
-        style={{ marginTop: space(6) }}
+        kind="plain"
+        style={{ marginTop: space.xl }}
         onPress={() =>
           Alert.alert('Reset zones?', 'Your zone list will be replaced with the built-in DC-metro list.', [
             { text: 'Cancel', style: 'cancel' },
@@ -132,6 +136,16 @@ export function ZonesScreen() {
           ])
         }
       />
-    </Screen>
+    </Page>
   );
 }
+
+const styles = StyleSheet.create({
+  classPick: { flexDirection: 'row', gap: space.xs, marginTop: space.sm },
+  classBtn: { flex: 1, minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs, borderRadius: radius.md, borderWidth: 1.5, borderColor: 'transparent', backgroundColor: color.layer1 },
+  result: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.xs, borderWidth: 1.5 },
+  zoneRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 64, paddingLeft: space.lg, paddingRight: space.xs },
+  rowAct: { minHeight: 48, justifyContent: 'center', paddingHorizontal: space.sm, borderRadius: radius.sm, backgroundColor: color.layer2 },
+  removeAct: { backgroundColor: 'rgba(255,69,58,0.12)' },
+  actText: { color: color.info, fontWeight: '600', fontSize: 14.5 },
+});

@@ -7,16 +7,38 @@ import { exportHistory, type ExportKind } from '../../export/exporter';
 import { useStore } from '../../state/createStore';
 import { appStore } from '../../state/appStore';
 import { settingsStore } from '../../state/settingsStore';
-import { Button, Card, EmptyState, Notice, PageHeader, SectionLabel, Segmented, Stat, VerdictBadge } from '../components';
+import {
+  Banner,
+  color,
+  Empty,
+  font,
+  Glyph,
+  List,
+  Metric,
+  NavRow,
+  NUMERIC_FAMILY,
+  Page,
+  Panel,
+  radius,
+  Section,
+  Segment,
+  space,
+  Tally,
+  verdictTone,
+  zoneTone,
+} from '../ds';
 import { fmtDay, fmtDuration, fmtMi, fmtMoney, fmtPerHour, fmtPerMile, fmtRating, fmtTime, platformLabel, startOfToday } from '../format';
 import { useNav } from '../navigation';
-import { colors, radius, space, type, verdictColor, zoneColor } from '../theme';
 
 type Range = 'today' | 'session' | 'all';
 type View_ = 'offers' | 'waits';
 
 const MAX_ROWS = 300;
 
+/**
+ * vc15 History: a dashboard (average net per hour leads), the verdict mix, then the
+ * offers as day-grouped "tickets" with the net figures first, then export.
+ */
 export function HistoryScreen() {
   const nav = useNav();
   const version = useStore(appStore, (s) => s.historyVersion);
@@ -81,11 +103,11 @@ export function HistoryScreen() {
   };
 
   const empty = !loading && offers.length === 0 && waits.length === 0;
+  const rangeWord = range === 'today' ? 'today' : range === 'session' ? 'last session' : 'all time';
 
   return (
-    <View>
-      <PageHeader kicker="Every offer you got, graded" title="History" />
-      <Segmented
+    <Page eyebrow="Every offer, graded" title="History">
+      <Segment
         options={[
           { value: 'today', label: 'Today' },
           { value: 'session', label: 'Last session' },
@@ -96,92 +118,96 @@ export function HistoryScreen() {
       />
 
       {empty ? (
-        <EmptyState
+        <Empty
+          glyph={<Glyph.Bars size={30} tint={color.text3} />}
           title={range === 'session' ? 'No session yet' : range === 'today' ? 'No offers today' : 'No history yet'}
           body="While you're watching, every offer is saved here with its verdict, what it paid and the text that was read. The wait between offers is saved too."
         />
       ) : (
         <>
-          <Card style={{ marginTop: space(4) }}>
-            <View style={{ flexDirection: 'row', gap: space(3) }}>
-              <Stat label="Offers" value={String(totals.offers)} />
-              <Stat label="Great" value={String(totals.great)} tone={colors.great} />
-              <Stat label="OK" value={String(totals.ok)} tone={colors.ok} />
-              <Stat label="Bad" value={String(totals.bad)} tone={colors.bad} />
+          <Panel pad="lg" style={{ marginTop: space.md }}>
+            <View style={{ flexDirection: 'row', gap: space.md }}>
+              <Metric label="Average net per hour" value={fmtPerHour(totals.avgNetPerHour, hf)} size="lg" style={{ flex: 1.3 }} />
+              <Metric label={`Net per ${hf.unit === 'km' ? 'km' : 'mile'}`} value={fmtPerMile(totals.avgNetPerMile, hf)} size="md" style={{ justifyContent: 'flex-end' }} />
             </View>
-            <View style={styles.hr} />
-            <View style={{ flexDirection: 'row', gap: space(3) }}>
-              <Stat label="Average net per hour" value={fmtPerHour(totals.avgNetPerHour, hf)} />
-              <Stat label={`Average net per ${hf.unit === 'km' ? 'km' : 'mile'}`} value={fmtPerMile(totals.avgNetPerMile, hf)} />
+            <View style={styles.rule} />
+            <Tally offers={totals.offers} great={totals.great} ok={totals.ok} bad={totals.bad} />
+            <View style={styles.rule} />
+            <View style={{ flexDirection: 'row', gap: space.md }}>
+              <Metric
+                label="Total offered"
+                value={fmtMoney(totals.sumFares, hf)}
+                sub={otherCurrency ? `${hf.currency} only · ${otherCurrency} in other currencies` : 'All offers added up'}
+                size="sm"
+              />
+              <Metric
+                label="Time waiting"
+                value={fmtDuration(totals.waitSec)}
+                sub={totals.avgWaitSec != null ? `About ${fmtDuration(totals.avgWaitSec)} per offer` : undefined}
+                size="sm"
+              />
             </View>
-            <View style={styles.hr} />
-            <View style={{ flexDirection: 'row', gap: space(3) }}>
-              <Stat label="Total offered" value={fmtMoney(totals.sumFares, hf)} hint={otherCurrency ? `${hf.currency} only · ${otherCurrency} in other currencies` : 'All offers added up'} />
-              <Stat label="Time waiting" value={fmtDuration(totals.waitSec)} hint={totals.avgWaitSec != null ? `About ${fmtDuration(totals.avgWaitSec)} per offer` : undefined} />
-            </View>
-          </Card>
+          </Panel>
 
-          <View style={{ marginTop: space(5) }}>
-            <Segmented
-              options={[
-                { value: 'offers', label: `Offers (${offers.length})` },
-                { value: 'waits', label: `Waiting (${waits.length})` },
-              ]}
-              value={view}
-              onChange={setView}
-            />
-          </View>
+          <Segment
+            style={{ marginTop: space.xl }}
+            options={[
+              { value: 'offers', label: `Offers (${offers.length})` },
+              { value: 'waits', label: `Waiting (${waits.length})` },
+            ]}
+            value={view}
+            onChange={setView}
+          />
 
           {view === 'offers' ? (
             offers.length === 0 ? (
-              <Text style={[type.small, { marginTop: space(4) }]}>No offers in this range.</Text>
+              <Text style={[font.body, { marginTop: space.md }]}>No offers in this range.</Text>
             ) : (
-              <View style={{ marginTop: space(3), gap: space(3) }}>
+              <View style={{ marginTop: space.xs }}>
                 {offers.slice(0, MAX_ROWS).map((o, i) => (
                   <React.Fragment key={o.id}>
-                    {i === 0 || fmtDay(offers[i - 1].ts) !== fmtDay(o.ts) ? (
-                      <Text style={[type.label, { marginTop: i === 0 ? 0 : space(3) }]}>{fmtDay(o.ts)}</Text>
-                    ) : null}
-                    <OfferRow o={o} onPress={() => nav.push({ name: 'offer', id: o.id })} />
+                    {i === 0 || fmtDay(offers[i - 1].ts) !== fmtDay(o.ts) ? <Text style={[font.overline, styles.dayHead]}>{fmtDay(o.ts)}</Text> : null}
+                    <OfferTicket o={o} onPress={() => nav.push({ name: 'offer', id: o.id })} />
                   </React.Fragment>
                 ))}
-                {offers.length > MAX_ROWS ? (
-                  <Text style={type.tiny}>Showing the latest {MAX_ROWS}. Export to get them all.</Text>
-                ) : null}
+                {offers.length > MAX_ROWS ? <Text style={[font.caption, { marginTop: space.sm }]}>Showing the latest {MAX_ROWS}. Export to get them all.</Text> : null}
               </View>
             )
           ) : waits.length === 0 ? (
-            <Text style={[type.small, { marginTop: space(4) }]}>No waiting time saved for this range.</Text>
+            <Text style={[font.body, { marginTop: space.md }]}>No waiting time saved for this range.</Text>
           ) : (
-            <Card style={{ marginTop: space(3), paddingVertical: space(2) }}>
-              {waits.slice(0, MAX_ROWS).map((w, i) => (
-                <View key={w.id} style={[styles.waitRow, i > 0 && styles.waitBorder]}>
+            <List style={{ marginTop: space.md }}>
+              {waits.slice(0, MAX_ROWS).map((w) => (
+                <View key={w.id} style={styles.waitRow}>
+                  <Text style={[font.statSm, { minWidth: 76 }]}>{fmtDuration(w.durationSec)}</Text>
                   <View style={{ flex: 1 }}>
-                    <Text style={type.bodyStrong}>{fmtDuration(w.durationSec)}</Text>
-                    <Text style={type.small}>
-                      {fmtDay(w.startTs)} {fmtTime(w.startTs)} · {w.zoneText ?? 'Location not known (went online)'}
+                    <Text style={font.bodyStrong} numberOfLines={1}>
+                      {w.zoneText ?? 'Location not known (went online)'}
+                    </Text>
+                    <Text style={font.caption}>
+                      {fmtDay(w.startTs)} {fmtTime(w.startTs)} · {endedByLabel(w.endedBy)}
                     </Text>
                   </View>
-                  <Text style={[type.tiny, { textAlign: 'right' }]}>{endedByLabel(w.endedBy)}</Text>
                 </View>
               ))}
-            </Card>
+            </List>
           )}
         </>
       )}
 
-      <SectionLabel>Export</SectionLabel>
-      <Card style={{ gap: space(3) }}>
-        <Text style={type.small}>
-          Saves the range picked above ({range === 'today' ? 'today' : range === 'session' ? 'last session' : 'all time'}) to a
-          file. You choose where it goes. Rider names are never included.
-        </Text>
-        <Button label="Offers as a spreadsheet (CSV)" variant="secondary" loading={exporting === 'offers_csv'} onPress={() => void doExport('offers_csv')} />
-        <Button label="Waiting times as a spreadsheet (CSV)" variant="secondary" loading={exporting === 'waits_csv'} onPress={() => void doExport('waits_csv')} />
-        <Button label="Everything as JSON" variant="secondary" loading={exporting === 'all_json'} onPress={() => void doExport('all_json')} />
-        {exportMsg ? <Notice tone={exportMsg.ok ? 'good' : 'warn'} title={exportMsg.text} /> : null}
-      </Card>
-    </View>
+      <Section title="Export" caption={`Saves ${rangeWord} to a file. You choose where it goes. Rider names are never included.`}>
+        <List>
+          <NavRow title="Offers" sub="Spreadsheet (CSV)" value={exporting === 'offers_csv' ? 'Saving…' : undefined} onPress={exporting === 'offers_csv' ? undefined : () => void doExport('offers_csv')} />
+          <NavRow title="Waiting times" sub="Spreadsheet (CSV)" value={exporting === 'waits_csv' ? 'Saving…' : undefined} onPress={exporting === 'waits_csv' ? undefined : () => void doExport('waits_csv')} />
+          <NavRow title="Everything" sub="JSON" value={exporting === 'all_json' ? 'Saving…' : undefined} onPress={exporting === 'all_json' ? undefined : () => void doExport('all_json')} />
+        </List>
+        {exportMsg ? (
+          <View style={{ marginTop: space.sm }}>
+            <Banner tone={exportMsg.ok ? 'good' : 'warn'} title={exportMsg.text} />
+          </View>
+        ) : null}
+      </Section>
+    </Page>
   );
 }
 
@@ -189,65 +215,65 @@ function endedByLabel(e: WaitRow['endedBy']) {
   return e === 'offer' ? 'An offer came in' : e === 'trip_started' ? 'Trip started' : 'Stopped watching';
 }
 
-function OfferRow({ o, onPress }: { o: OfferRecord; onPress: () => void }) {
+/** One offer: verdict strip, net figures first, then pay, distance, rating and dropoff. */
+function OfferTicket({ o, onPress }: { o: OfferRecord; onPress: () => void }) {
   const f = recordFormat(o);
-  const vc = verdictColor(o.verdict);
+  const t = verdictTone(o.verdict);
   const totalMi = o.totalMi ?? (o.tripMi != null ? (o.pickupMi ?? 0) + o.tripMi : null);
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${o.verdict ?? 'Check'} offer, ${fmtMoney(o.total ?? o.fare, f)}. Open details`}
-      style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surfacePressed }]}
+      accessibilityLabel={`${o.verdict ?? 'Check'} offer, ${fmtMoney(o.total ?? o.fare, f)}, net ${fmtPerHour(o.netPerHour, f)}. Open details`}
+      style={({ pressed }) => [styles.ticket, pressed && { backgroundColor: color.layer2 }]}
     >
-      <View style={[styles.rowBar, { backgroundColor: vc.fg }]} />
-      <View style={{ flex: 1, gap: 6 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2) }}>
-          <VerdictBadge verdict={o.verdict} size="sm" />
-          <Text style={type.tiny} numberOfLines={1}>
-            {fmtTime(o.ts)} · {platformLabel(o.platform)}
-            {o.offerType ? ` · ${o.offerType}` : ''}
-          </Text>
+      <View style={[styles.strip, { backgroundColor: t.solid }]} />
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm }}>
+          <Text style={[styles.net, { color: color.text }]}>{fmtPerHour(o.netPerHour, f)}</Text>
+          <Text style={[styles.netSm]}>{fmtPerMile(o.netPerMile, f)}</Text>
         </View>
-        <Text style={[type.h3, { fontSize: 19, fontVariant: ['tabular-nums'] }]}>
-          {fmtMoney(o.total ?? o.fare, f)}
-          <Text style={[type.small, { fontWeight: '600' }]}>
-            {totalMi != null ? `  ·  ${fmtMi(totalMi, f)}` : ''}
-            {o.riderRating != null ? `  ·  ★ ${fmtRating(o.riderRating, f)}` : ''}
-          </Text>
+        <Text style={font.caption} numberOfLines={1}>
+          <Text style={{ color: t.solid, fontWeight: '800', letterSpacing: 0.8 }}>{t.word}</Text>
+          {`  ${fmtTime(o.ts)} · ${platformLabel(o.platform)}${o.offerType ? ` · ${o.offerType}` : ''}`}
         </Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: zoneColor(o.zoneClass) }} />
-          <Text style={[type.small, { flex: 1 }]} numberOfLines={1}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: zoneTone(o.zoneClass) }} />
+          <Text style={[font.caption, { flex: 1, color: color.text2 }]} numberOfLines={1}>
             {o.dropoffArea ?? 'Dropoff not read'}
           </Text>
         </View>
       </View>
-      <View style={{ alignItems: 'flex-end', justifyContent: 'center', gap: 2 }}>
-        <Text style={[type.h3, { fontSize: 21, fontWeight: '700', fontVariant: ['tabular-nums'], color: vc.fg }]}>{fmtPerHour(o.netPerHour, f)}</Text>
-        <Text style={[type.bodyStrong, { fontSize: 16, fontVariant: ['tabular-nums'], color: vc.fg }]}>{fmtPerMile(o.netPerMile, f)}</Text>
-        <Text style={[type.tiny, { color: colors.textTertiary, marginTop: 4 }]}>Details ›</Text>
+      <View style={{ alignItems: 'flex-end', gap: 4 }}>
+        <Text style={styles.fare}>{fmtMoney(o.total ?? o.fare, f)}</Text>
+        <Text style={font.caption}>
+          {totalMi != null ? fmtMi(totalMi, f) : ''}
+          {o.riderRating != null ? `  ★ ${fmtRating(o.riderRating, f)}` : ''}
+        </Text>
       </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  hr: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginVertical: space(4) },
-  row: {
+  rule: { height: StyleSheet.hairlineWidth, backgroundColor: color.hairline, marginVertical: space.lg },
+  dayHead: { marginTop: space.lg, marginBottom: space.xs, paddingHorizontal: space.xxs },
+  ticket: {
     flexDirection: 'row',
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderTopColor: colors.highlight,
-    padding: space(4),
-    paddingLeft: space(5),
-    gap: space(3),
-    minHeight: 96,
+    alignItems: 'center',
+    backgroundColor: color.layer1,
+    borderRadius: radius.md,
+    paddingVertical: space.md,
+    paddingRight: space.md,
+    paddingLeft: space.lg,
+    marginBottom: space.xs,
+    gap: space.sm,
+    minHeight: 92,
     overflow: 'hidden',
   },
-  rowBar: { position: 'absolute', left: 0, top: 14, bottom: 14, width: 3, borderTopRightRadius: 2, borderBottomRightRadius: 2 },
-  waitRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: space(3), gap: space(3) },
-  waitBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  strip: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 6 },
+  net: { fontFamily: NUMERIC_FAMILY, fontSize: 30, fontWeight: '700', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
+  netSm: { fontFamily: NUMERIC_FAMILY, fontSize: 19, fontWeight: '700', color: color.text2, fontVariant: ['tabular-nums'] },
+  fare: { fontFamily: NUMERIC_FAMILY, fontSize: 20, fontWeight: '700', color: color.text, fontVariant: ['tabular-nums'] },
+  waitRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 64, paddingVertical: space.sm, paddingHorizontal: space.lg },
 });

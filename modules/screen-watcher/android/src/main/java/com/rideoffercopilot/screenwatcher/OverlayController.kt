@@ -41,6 +41,10 @@ import androidx.core.widget.TextViewCompat
  *   drawn (CardPresence.isLatest).
  * - Shows NET $/hr and $/mi (big) with GROSS $/hr and $/mi beneath each, plus the rider
  *   rating ("★ 4.94", vc12).
+ * - vc15 layout ("Cockpit"): dark graphite card outlined in the verdict colour; a solid
+ *   verdict band on top (tier word + rating, ✕ handle at its right end); the two NET
+ *   figures in a condensed face up to 66 sp; reason, meta, car-cost line, rate badge and
+ *   amber flags below. Payload fields and every mechanic above are unchanged.
  * - Publishes its on-screen rectangle so the OCR loop can ignore its own text, and can be
  *   hidden for a single read when it covers a newly arrived card (suspendForRead).
  */
@@ -90,146 +94,184 @@ internal object OverlayController {
       val density = ctx.resources.displayMetrics.density
       fun dp(v: Int): Int = (v * density).toInt()
 
-      val bg = color(p["background"], Color.parseColor("#15803D"))
-      val fg = color(p["foreground"], Color.WHITE)
+      // vc15 "Cockpit" glance card. The verdict colour comes from the payload (locked
+      // grading engine); everything else is a fixed dark graphite card so the white
+      // figures read at arm's length over any driver-app screen.
+      val bg = color(p["background"], Color.parseColor("#15803D")) // verdict colour
+      val fg = color(p["foreground"], Color.WHITE) // ink on the verdict colour
+      val surface = Color.parseColor("#0E0F11")
+      val ink = Color.WHITE
+      val ink2 = Color.argb(214, 255, 255, 255)
+      val ink3 = Color.argb(150, 255, 255, 255)
+      val warn = Color.parseColor("#FF9F0A")
+      val condensed = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+      val radiusPx = dp(26).toFloat()
 
       val root = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(22), dp(14), dp(22), dp(18))
         background = GradientDrawable().apply {
-          cornerRadius = dp(28).toFloat()
-          setColor(bg)
-          setStroke(dp(2), Color.argb(70, 0, 0, 0))
+          cornerRadius = radiusPx
+          setColor(surface)
+          setStroke(dp(2), bg)
         }
-        elevation = dp(12).toFloat()
+        clipToOutline = true
+        elevation = dp(14).toFloat()
       }
 
-      // 1) Headline: the two numbers a driver reads at a glance — NET $/hr and NET ¢/mi.
-      val headline = LinearLayout(ctx).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.BOTTOM
-      }
-      headline.addView(
-        headlineColumn(
-          ctx, (p["hourLabel"] as? String) ?: "NET / HOUR", (p["hour"] as? String) ?: "—",
-          (p["grossHourLabel"] as? String) ?: "GROSS / HOUR", p["grossHour"] as? String, fg, ::dp
-        ),
-        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(10) }
-      )
-      headline.addView(
-        headlineColumn(
-          ctx, (p["mileLabel"] as? String) ?: "NET / MILE", (p["mile"] as? String) ?: "—",
-          (p["grossMileLabel"] as? String) ?: "GROSS / MILE", p["grossMile"] as? String, fg, ::dp
-        ),
-        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-      )
-      root.addView(headline)
-      // vc13: what "net" means, in one short line.
-      // vc14: replaced by this request's cost breakdown when JS sends one
-      // ("gas ≈ $3.12 · wear & expenses ≈ $5.40 · total cost $8.52"), plus a small badge
-      // saying which car-cost rate was used (the driver's real rate, or the default).
-      val netNote = (p["netNote"] as? String) ?: ""
-      val costLine = (p["costLine"] as? String) ?: ""
-      val noteText = if (costLine.isNotBlank()) costLine else netNote
-      if (noteText.isNotBlank()) {
-        root.addView(TextView(ctx).apply {
-          text = noteText
-          setTextColor(fg)
-          alpha = 0.86f
-          setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-          typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-          maxLines = 2
-          setPadding(0, dp(6), 0, 0)
-        })
-      }
-      val rateBadge = (p["rateBadge"] as? String) ?: ""
-      if (rateBadge.isNotBlank()) {
-        root.addView(TextView(ctx).apply {
-          text = rateBadge
-          setTextColor(fg)
-          setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-          typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-          includeFontPadding = false
-          maxLines = 1
-          ellipsize = android.text.TextUtils.TruncateAt.END
-          setPadding(dp(8), dp(4), dp(8), dp(4))
-          background = GradientDrawable().apply {
-            cornerRadius = dp(8).toFloat()
-            setColor(Color.argb(46, Color.red(fg), Color.green(fg), Color.blue(fg)))
-          }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-          topMargin = dp(6)
-        })
-      }
-
-      root.addView(View(ctx).apply {
-        setBackgroundColor(Color.argb(60, Color.red(fg), Color.green(fg), Color.blue(fg)))
-      }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2)).apply {
-        topMargin = dp(10); bottomMargin = dp(10)
-      })
-
-      // 2) Supporting line: verdict pill + short human reason.
-      val support = LinearLayout(ctx).apply {
+      // 1) Verdict band: the tier in its colour, huge, with the rider rating. The right
+      //    end is kept clear for the ✕ handle window (48 dp + margins).
+      val band = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-      }
-      support.addView(TextView(ctx).apply {
-        text = (p["verdict"] as? String) ?: ""
-        setTextColor(bg)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-        typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
-        letterSpacing = 0.06f
-        includeFontPadding = false
-        setPadding(dp(12), dp(6), dp(12), dp(6))
+        minimumHeight = dp(64)
+        setPadding(dp(20), dp(8), dp(68), dp(8))
         background = GradientDrawable().apply {
-          cornerRadius = dp(10).toFloat()
-          setColor(fg)
+          cornerRadii = floatArrayOf(radiusPx, radiusPx, radiusPx, radiusPx, 0f, 0f, 0f, 0f)
+          setColor(bg)
         }
-      })
-      val reasonText = (p["reason"] as? String) ?: ""
-      if (reasonText.isNotBlank()) {
-        support.addView(TextView(ctx).apply {
-          text = reasonText
-          setTextColor(fg)
-          setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-          typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-          maxLines = 2
-          setPadding(dp(12), 0, 0, 0)
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
       }
+      band.addView(TextView(ctx).apply {
+        text = (p["verdict"] as? String) ?: ""
+        setTextColor(fg)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 34f)
+        typeface = condensed
+        letterSpacing = 0.08f
+        includeFontPadding = false
+        maxLines = 1
+      }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
       // vc12: rider rating chip, e.g. "★ 4.94" (omitted when the card shows no rating).
       val ratingText = (p["rating"] as? String) ?: ""
       if (ratingText.isNotBlank()) {
-        support.addView(TextView(ctx).apply {
+        band.addView(TextView(ctx).apply {
           text = ratingText
           setTextColor(fg)
-          setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-          typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+          setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
+          typeface = condensed
           includeFontPadding = false
           maxLines = 1
           setPadding(dp(10), dp(6), dp(10), dp(6))
           background = GradientDrawable().apply {
             cornerRadius = dp(10).toFloat()
-            setColor(Color.argb(40, Color.red(fg), Color.green(fg), Color.blue(fg)))
+            setColor(Color.argb(46, 0, 0, 0))
+          }
+        })
+      }
+      root.addView(band, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+      val body = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(20), dp(14), dp(20), dp(18))
+      }
+
+      // 2) The two figures a driver reads at a glance: NET $/hr and NET $/mi, with the
+      //    GROSS figure for the same unit directly beneath each (vc13 owner decision).
+      val headline = LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+      }
+      headline.addView(
+        headlineColumn(
+          ctx, (p["hourLabel"] as? String) ?: "NET / HOUR", (p["hour"] as? String) ?: "—",
+          (p["grossHourLabel"] as? String) ?: "GROSS / HOUR", p["grossHour"] as? String, ink, ink2, ink3, condensed, ::dp
+        ),
+        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+      )
+      headline.addView(View(ctx).apply {
+        setBackgroundColor(Color.argb(46, 255, 255, 255))
+      }, LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT).apply {
+        marginStart = dp(14); marginEnd = dp(14)
+      })
+      headline.addView(
+        headlineColumn(
+          ctx, (p["mileLabel"] as? String) ?: "NET / MILE", (p["mile"] as? String) ?: "—",
+          (p["grossMileLabel"] as? String) ?: "GROSS / MILE", p["grossMile"] as? String, ink, ink2, ink3, condensed, ::dp
+        ),
+        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+      )
+      body.addView(headline)
+
+      // 3) Why: the short human reason, then what the figures are based on.
+      val reasonText = (p["reason"] as? String) ?: ""
+      if (reasonText.isNotBlank()) {
+        body.addView(TextView(ctx).apply {
+          text = reasonText
+          setTextColor(ink)
+          setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+          typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+          maxLines = 2
+          setPadding(0, dp(12), 0, 0)
+        })
+      }
+      val metaText = (p["meta"] as? String) ?: ""
+      if (metaText.isNotBlank()) {
+        body.addView(TextView(ctx).apply {
+          text = metaText
+          setTextColor(ink2)
+          setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+          typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+          maxLines = 1
+          ellipsize = android.text.TextUtils.TruncateAt.END
+          setPadding(0, dp(4), 0, 0)
+        })
+      }
+
+      // 4) Car cost. vc13: what "net" means. vc14: replaced by this request's cost
+      //    breakdown when JS sends one, plus a badge saying which rate was used.
+      val netNote = (p["netNote"] as? String) ?: ""
+      val costLine = (p["costLine"] as? String) ?: ""
+      val noteText = if (costLine.isNotBlank()) costLine else netNote
+      if (noteText.isNotBlank()) {
+        body.addView(View(ctx).apply {
+          setBackgroundColor(Color.argb(34, 255, 255, 255))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+          topMargin = dp(12); bottomMargin = dp(10)
+        })
+        body.addView(TextView(ctx).apply {
+          text = noteText
+          setTextColor(ink2)
+          setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+          typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+          maxLines = 2
+        })
+      }
+      val rateBadge = (p["rateBadge"] as? String) ?: ""
+      if (rateBadge.isNotBlank()) {
+        body.addView(TextView(ctx).apply {
+          text = rateBadge
+          setTextColor(ink2)
+          setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+          typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+          includeFontPadding = false
+          maxLines = 1
+          ellipsize = android.text.TextUtils.TruncateAt.END
+          setPadding(dp(10), dp(5), dp(10), dp(5))
+          background = GradientDrawable().apply {
+            cornerRadius = dp(8).toFloat()
+            setColor(Color.argb(30, 255, 255, 255))
           }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-          marginStart = dp(10)
+          topMargin = dp(8)
         })
       }
-      root.addView(support)
 
-      // 3) Optional flags.
+      // 5) Optional flags (long pickup, multi-stop…), in warning amber.
       val detailText = (p["detail"] as? String) ?: ""
       if (detailText.isNotBlank()) {
-        root.addView(TextView(ctx).apply {
-          text = detailText
-          setTextColor(fg)
-          alpha = 0.88f
+        body.addView(TextView(ctx).apply {
+          text = "⚠  $detailText"
+          setTextColor(warn)
           setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+          typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
           maxLines = 2
-          setPadding(0, dp(8), 0, 0)
+          setPadding(dp(12), dp(8), dp(12), dp(8))
+          background = GradientDrawable().apply {
+            cornerRadius = dp(10).toFloat()
+            setColor(Color.argb(38, 255, 159, 10))
+          }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+          topMargin = dp(10)
         })
       }
+      root.addView(body)
 
       val screenW = ctx.resources.displayMetrics.widthPixels
       val position = (p["position"] as? String) ?: "top"
@@ -252,10 +294,11 @@ internal object OverlayController {
       // Conservative exclusion zone right away; refined after layout.
       screenRect = if (position == "center") {
         val h = ctx.resources.displayMetrics.heightPixels
-        Rect(0, h / 2 - dp(200), screenW, h / 2 + dp(200))
+        Rect(0, h / 2 - dp(230), screenW, h / 2 + dp(230))
       } else {
         // vc13: taller than vc12 (gross figures + net note). vc14: + cost line and rate badge.
-        Rect(0, dp(40), screenW, dp(56) + dp(372))
+        // vc15: + verdict band and the meta line.
+        Rect(0, dp(40), screenW, dp(56) + dp(430))
       }
 
       root.alpha = 0f
@@ -346,13 +389,14 @@ internal object OverlayController {
       text = "✕"
       gravity = Gravity.CENTER
       setTextColor(fg)
-      setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
       typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
       includeFontPadding = false
       contentDescription = "Close verdict"
+      // vc15: sits inside the verdict band's reserved right end; a darker disc of the band.
       background = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
-        setColor(Color.argb(235, Color.red(bg) * 3 / 4, Color.green(bg) * 3 / 4, Color.blue(bg) * 3 / 4))
+        setColor(Color.argb(240, Color.red(bg) * 3 / 5, Color.green(bg) * 3 / 5, Color.blue(bg) * 3 / 5))
         setStroke(dp(2), fg)
       }
     }
@@ -447,8 +491,8 @@ internal object OverlayController {
   }
 
   /**
-   * Small uppercase label over a huge NET number that shrinks to fit (e.g. "$1.42/mi"),
-   * with the GROSS figure for the same unit labelled directly beneath it (vc13).
+   * vc15: an instrument-style overline label, a huge condensed NET figure that shrinks
+   * to fit (e.g. "$1.42/mi"), and the GROSS figure for the same unit beneath it (vc13).
    */
   private fun headlineColumn(
     ctx: Context,
@@ -456,39 +500,39 @@ internal object OverlayController {
     value: String,
     grossLabel: String,
     grossValue: String?,
-    fg: Int,
+    ink: Int,
+    ink2: Int,
+    ink3: Int,
+    numeric: Typeface,
     dp: (Int) -> Int,
   ): LinearLayout {
     val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
     col.addView(TextView(ctx).apply {
       text = label
-      setTextColor(fg)
-      alpha = 0.85f
-      setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+      setTextColor(ink3)
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
       typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-      letterSpacing = 0.12f
+      letterSpacing = 0.14f
       maxLines = 1
     })
     col.addView(TextView(ctx).apply {
       text = value
-      setTextColor(fg)
-      typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+      setTextColor(ink)
+      typeface = numeric
       includeFontPadding = false
       maxLines = 1
-      setTextSize(TypedValue.COMPLEX_UNIT_SP, 56f)
-      TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 26, 60, 2, TypedValue.COMPLEX_UNIT_SP)
-    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(68)))
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, 62f)
+      TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 28, 66, 2, TypedValue.COMPLEX_UNIT_SP)
+    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(74)))
     if (!grossValue.isNullOrBlank()) {
       col.addView(TextView(ctx).apply {
         text = "$grossLabel  $grossValue"
-        setTextColor(fg)
-        alpha = 0.92f
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        setTextColor(ink2)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         maxLines = 1
-        setPadding(0, dp(2), 0, 0)
-        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 10, 15, 1, TypedValue.COMPLEX_UNIT_SP)
-      }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(22)))
+        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 10, 14, 1, TypedValue.COMPLEX_UNIT_SP)
+      }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(20)))
     }
     return col
   }

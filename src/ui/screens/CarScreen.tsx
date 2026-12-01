@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ReceiptPicker } from '../../../modules/receipt-picker';
 import {
   DAYS_PER,
@@ -34,12 +33,35 @@ import {
 } from '../../state/costStore';
 import { useStore } from '../../state/createStore';
 import { settingsStore } from '../../state/settingsStore';
-import { Button, Card, EmptyState, MetricTile, PageHeader, RateBadge, SectionLabel, Segmented } from '../components';
+import {
+  Btn,
+  ChoiceChips,
+  color,
+  Empty,
+  FigureInput,
+  font,
+  Glyph,
+  List,
+  MetricTiles,
+  Page,
+  Panel,
+  radius,
+  RateTag,
+  Section,
+  Segment,
+  Sheet,
+  space,
+  Stepper,
+  TextAction,
+  TextBox,
+} from '../ds';
 import { dayToTs, fmtDay, parseLocaleNumber, shiftDay } from '../format';
-import { colors, radius, space, type } from '../theme';
 
 /**
- * vc14 "My car": the Real Cost Engine's screen.
+ * vc14 "My car": the Real Cost Engine's screen. vc15: redesigned layout (rate gauge with a
+ * gas / wear split bar, fast log card with big figure inputs, 2×2 summary grid, lists).
+ * All logic below (draft parsing, validation, receipt clean-up, the weekly-miles question)
+ * is unchanged from vc14.
  *  1. Your cost per mile (what offers are graded with right now, and where it came from)
  *  2. Log a day (miles + gas money, ≤ 10 seconds)
  *  3. Week / month / year summary
@@ -128,96 +150,112 @@ export function CarScreen() {
   const summary = summarizePeriod(logs, basis, range.from, range.to);
 
   return (
-    <View>
-      <PageHeader kicker="Your real cost per mile" title="My car" />
-
+    <Page eyebrow="Your real cost per mile" title="My car">
       <RateCard basis={basis} u={u} expensesCount={expenses.length} />
 
-      <SectionLabel>Log a day</SectionLabel>
-      <LogForm u={u} onSave={(e) => addLog(e)} />
+      <Section title="Log a day">
+        <LogForm u={u} onSave={(e) => addLog(e)} />
+      </Section>
 
-      <SectionLabel>Summary</SectionLabel>
-      <Segmented
-        options={[
-          { value: 'week', label: 'This week' },
-          { value: 'month', label: 'This month' },
-          { value: 'year', label: 'This year' },
-        ]}
-        value={period}
-        onChange={setPeriod}
-      />
-      <View style={styles.tiles}>
-        <MetricTile label="Driven" value={dist(summary.miles, u)} sub={`${summary.days} day${summary.days === 1 ? '' : 's'} logged`} />
-        <MetricTile label="Gas" value={money(summary.gas, u)} sub={summary.trips ? `${summary.trips} trips` : 'Trips not logged'} />
-      </View>
-      <View style={styles.tiles}>
-        <MetricTile label="Expenses" value={summary.expenses != null ? money(summary.expenses, u) : '—'} sub={summary.expenses != null ? 'Spread over these miles' : 'Add them below'} />
-        <MetricTile
-          label={`Real cost per ${u.unit}`}
-          value={summary.realPerMile != null ? perUnit(summary.realPerMile, u, 2) : '—'}
-          sub={summary.realPerMile != null ? 'Gas + expenses' : 'Log gas to see it'}
-          tone={summary.realPerMile != null ? colors.text : undefined}
+      <Section title="Summary">
+        <Segment
+          options={[
+            { value: 'week', label: 'This week' },
+            { value: 'month', label: 'This month' },
+            { value: 'year', label: 'This year' },
+          ]}
+          value={period}
+          onChange={setPeriod}
         />
-      </View>
-
-      <SectionLabel>Expenses</SectionLabel>
-      <Card style={{ paddingVertical: space(2) }}>
-        {expenses.length === 0 ? (
-          <Text style={[type.small, { paddingVertical: space(3) }]}>
-            Add what your car costs besides gas: an oil change every few thousand {u.distWord}, insurance every month, tires, brakes, registration.
-          </Text>
-        ) : (
-          expenses.map((e, i) => (
-            <ExpenseRow key={e.id} e={e} u={u} basis={basis} last={i === expenses.length - 1} onPress={() => setExpenseSheet(e)} />
-          ))
-        )}
-      </Card>
-      <Button label="Add an expense" variant="secondary" icon="+" onPress={() => setExpenseSheet('new')} style={{ marginTop: space(3) }} />
-      <WeeklyMilesRow
-        u={u}
-        value={profile.typicalWeeklyMiles}
-        needed={basis.skipped.some((x) => x.why === 'needs_mileage')}
-        onSave={setTypicalWeeklyMiles}
-      />
-
-      <SectionLabel>Daily log</SectionLabel>
-      {logs.length === 0 ? (
-        <Card>
-          <EmptyState
-            title="Nothing logged yet"
-            body={`Until you log your days, offers use your fixed car cost of ${perUnit(basis.defaultPerMile, u, 2)} from Settings.`}
+        <View style={{ gap: space.xs, marginTop: space.sm }}>
+          <MetricTiles
+            items={[
+              { label: 'Driven', value: dist(summary.miles, u), sub: `${summary.days} day${summary.days === 1 ? '' : 's'} logged` },
+              { label: 'Gas', value: money(summary.gas, u), sub: summary.trips ? `${summary.trips} trips` : 'Trips not logged' },
+            ]}
           />
-        </Card>
-      ) : (
-        <Card style={{ paddingVertical: space(1) }}>
-          {logs.slice(0, MAX_LOG_ROWS).map((l, i) => (
-            <Pressable
-              key={l.id}
-              onPress={() => setEditingLog(l)}
-              accessibilityRole="button"
-              accessibilityLabel={`${fmtDay(dayToTs(l.day))}, ${dist(l.miles, u)}, gas ${money(l.gas, u)}. Edit`}
-              style={({ pressed }) => [styles.logRow, i > 0 && styles.rowBorder, pressed && { opacity: 0.7 }]}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={type.bodyStrong}>{fmtDay(dayToTs(l.day))}</Text>
-                <Text style={type.small}>
-                  {dist(l.miles, u)}
-                  {l.trips ? ` · ${l.trips} trips` : ''}
-                </Text>
-              </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <Text style={[type.bodyStrong, { fontVariant: ['tabular-nums'] }]}>{money(l.gas, u)}</Text>
-                <Text style={[type.tiny, { fontVariant: ['tabular-nums'] }]}>{l.gas > 0 ? `${perUnit(l.gas / l.miles, u, 3)} gas` : 'No fill-up'}</Text>
-              </View>
-            </Pressable>
-          ))}
-          {logs.length > MAX_LOG_ROWS ? <Text style={[type.tiny, { paddingVertical: space(3) }]}>Showing the latest {MAX_LOG_ROWS} days.</Text> : null}
-        </Card>
-      )}
+          <MetricTiles
+            items={[
+              { label: 'Expenses', value: summary.expenses != null ? money(summary.expenses, u) : '—', sub: summary.expenses != null ? 'Spread over these miles' : 'Add them below' },
+              {
+                label: `Real cost per ${u.unit}`,
+                value: summary.realPerMile != null ? perUnit(summary.realPerMile, u, 2) : '—',
+                sub: summary.realPerMile != null ? 'Gas + expenses' : 'Log gas to see it',
+              },
+            ]}
+          />
+        </View>
+      </Section>
 
-      <Text style={[type.tiny, { textAlign: 'center', marginTop: space(6), lineHeight: 17 }]}>
-        Your log, expenses and receipt photos are stored only on this phone.{'\n'}They are never synced or exported.
-      </Text>
+      <Section title="Expenses" action={{ label: 'Add', onPress: () => setExpenseSheet('new') }}>
+        {expenses.length === 0 ? (
+          <Panel pad="lg">
+            <Text style={font.body}>
+              Add what your car costs besides gas: an oil change every few thousand {u.distWord}, insurance every month, tires, brakes, registration.
+            </Text>
+            <Btn label="Add an expense" kind="secondary" icon={<Glyph.Plus size={14} />} onPress={() => setExpenseSheet('new')} style={{ marginTop: space.md }} />
+          </Panel>
+        ) : (
+          <>
+            <List>
+              {expenses.map((e) => (
+                <ExpenseRow key={e.id} e={e} u={u} basis={basis} onPress={() => setExpenseSheet(e)} />
+              ))}
+            </List>
+            <Btn label="Add an expense" kind="secondary" icon={<Glyph.Plus size={14} />} onPress={() => setExpenseSheet('new')} style={{ marginTop: space.xs }} />
+          </>
+        )}
+        <WeeklyMilesRow
+          u={u}
+          value={profile.typicalWeeklyMiles}
+          needed={basis.skipped.some((x) => x.why === 'needs_mileage')}
+          onSave={setTypicalWeeklyMiles}
+        />
+      </Section>
+
+      <Section title="Daily log">
+        {logs.length === 0 ? (
+          <Panel pad="none">
+            <Empty
+              glyph={<Glyph.Car size={30} tint={color.text3} />}
+              title="Nothing logged yet"
+              body={`Until you log your days, offers use your fixed car cost of ${perUnit(basis.defaultPerMile, u, 2)} from Settings.`}
+            />
+          </Panel>
+        ) : (
+          <>
+            <List>
+              {logs.slice(0, MAX_LOG_ROWS).map((l) => (
+                <Pressable
+                  key={l.id}
+                  onPress={() => setEditingLog(l)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${fmtDay(dayToTs(l.day))}, ${dist(l.miles, u)}, gas ${money(l.gas, u)}. Edit`}
+                  style={({ pressed }) => [styles.logRow, pressed && { backgroundColor: color.layer2 }]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={font.bodyStrong}>{fmtDay(dayToTs(l.day))}</Text>
+                    <Text style={font.caption}>
+                      {dist(l.miles, u)}
+                      {l.trips ? ` · ${l.trips} trips` : ''}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={font.statSm}>{money(l.gas, u)}</Text>
+                    <Text style={font.caption}>{l.gas > 0 ? `${perUnit(l.gas / l.miles, u, 3)} gas` : 'No fill-up'}</Text>
+                  </View>
+                </Pressable>
+              ))}
+            </List>
+            {logs.length > MAX_LOG_ROWS ? <Text style={[font.caption, { marginTop: space.xs }]}>Showing the latest {MAX_LOG_ROWS} days.</Text> : null}
+          </>
+        )}
+      </Section>
+
+      <View style={styles.privacy}>
+        <Glyph.Lock size={16} tint={color.text3} />
+        <Text style={[font.caption, { flex: 1 }]}>Your log, expenses and receipt photos are stored only on this phone. They are never synced or exported.</Text>
+      </View>
 
       <LogSheet
         entry={editingLog}
@@ -239,7 +277,7 @@ export function CarScreen() {
         onClose={() => setExpenseSheet(null)}
         onSaved={() => setExpenseSheet(null)}
       />
-    </View>
+    </Page>
   );
 }
 
@@ -249,58 +287,65 @@ export function CarScreen() {
 
 function RateCard({ basis, u, expensesCount }: { basis: CostBasis; u: Units; expensesCount: number }) {
   const real = basis.source !== 'default';
+  const fuelShare = basis.perMile > 0 ? Math.max(0.04, Math.min(0.96, basis.fuelPerMile / basis.perMile)) : 0.5;
   return (
-    <Card style={{ gap: space(4) }}>
-      <View>
-        <Text style={type.label}>{real ? `Offers are graded with your cost per ${u.unit}` : `Offers are graded with the default cost per ${u.unit}`}</Text>
-        <Text style={[styles.rateNum, { color: real ? colors.text : colors.textSecondary }]} adjustsFontSizeToFit numberOfLines={1}>
-          {perUnit(basis.perMile, u, 2)}
-        </Text>
-      </View>
-      <RateBadge text={rateBadge(basis, u.fmt)} source={basis.source} />
-      <View style={styles.split}>
-        <SplitRow
-          label="Gas"
-          value={perUnit(basis.fuelPerMile, u)}
-          sub={
-            basis.fuelFrom === 'log'
-              ? `${basis.loggedDays} day${basis.loggedDays === 1 ? '' : 's'} · ${dist(basis.loggedMiles, u)} · ${money(basis.loggedGas, u)}`
-              : 'Default share · log your gas below'
-          }
-          real={basis.fuelFrom === 'log'}
-        />
-        <SplitRow
-          label="Wear and expenses"
-          value={perUnit(basis.wearPerMile, u)}
-          sub={
-            basis.wearFrom === 'expenses'
-              ? `${basis.parts.length} expense${basis.parts.length === 1 ? '' : 's'}${basis.skipped.length ? ` · ${basis.skipped.length} not counted yet` : ''}`
-              : expensesCount > 0
-                ? 'Default share · set your typical weekly miles below'
-                : 'Default share · add your expenses below'
-          }
-          real={basis.wearFrom === 'expenses'}
-          last
-        />
-      </View>
-      <Text style={type.small}>
-        Net pay = fare − distance × this rate. Your Great and Bad thresholds don't change.
+    <Panel pad="lg" style={{ borderRadius: radius.xl }}>
+      <Text style={font.overline}>{real ? `Offers are graded with your cost per ${u.unit}` : `Offers are graded with the default cost per ${u.unit}`}</Text>
+      <Text style={[font.hero, { color: real ? color.text : color.text2, marginTop: space.xxs }]} adjustsFontSizeToFit numberOfLines={1}>
+        {perUnit(basis.perMile, u, 2)}
       </Text>
-    </Card>
+      <View style={{ marginTop: space.sm }}>
+        <RateTag text={rateBadge(basis, u.fmt)} source={basis.source} />
+      </View>
+
+      {/* Gas vs wear & expenses, as one proportional bar */}
+      <View style={styles.splitBar}>
+        <View style={{ flex: fuelShare, backgroundColor: basis.fuelFrom === 'log' ? color.text : color.layer4 }} />
+        <View style={{ flex: 1 - fuelShare, backgroundColor: basis.wearFrom === 'expenses' ? color.info : color.layer3 }} />
+      </View>
+      <SplitRow
+        label="Gas"
+        swatch={basis.fuelFrom === 'log' ? color.text : color.layer4}
+        value={perUnit(basis.fuelPerMile, u)}
+        sub={
+          basis.fuelFrom === 'log'
+            ? `${basis.loggedDays} day${basis.loggedDays === 1 ? '' : 's'} · ${dist(basis.loggedMiles, u)} · ${money(basis.loggedGas, u)}`
+            : 'Default share · log your gas below'
+        }
+        real={basis.fuelFrom === 'log'}
+      />
+      <SplitRow
+        label="Wear and expenses"
+        swatch={basis.wearFrom === 'expenses' ? color.info : color.layer3}
+        value={perUnit(basis.wearPerMile, u)}
+        sub={
+          basis.wearFrom === 'expenses'
+            ? `${basis.parts.length} expense${basis.parts.length === 1 ? '' : 's'}${basis.skipped.length ? ` · ${basis.skipped.length} not counted yet` : ''}`
+            : expensesCount > 0
+              ? 'Default share · set your typical weekly miles below'
+              : 'Default share · add your expenses below'
+        }
+        real={basis.wearFrom === 'expenses'}
+      />
+      <Text style={[font.caption, { marginTop: space.sm }]}>Net pay = fare − distance × this rate. Your Great and Bad thresholds don't change.</Text>
+    </Panel>
   );
 }
 
-function SplitRow({ label, value, sub, real, last }: { label: string; value: string; sub: string; real: boolean; last?: boolean }) {
+function SplitRow({ label, value, sub, real, swatch }: { label: string; value: string; sub: string; real: boolean; swatch: string }) {
   return (
-    <View style={[styles.splitRow, !last && styles.rowBorder]}>
-      <View style={[styles.splitDot, { backgroundColor: real ? colors.great : colors.raised }]} />
+    <View style={styles.splitRow}>
+      <View style={[styles.swatch, { backgroundColor: swatch }]} />
       <View style={{ flex: 1 }}>
-        <Text style={type.bodyStrong}>{label}</Text>
-        <Text style={[type.tiny, { marginTop: 2 }]} numberOfLines={2}>
+        <Text style={font.bodyStrong}>
+          {label}
+          <Text style={[font.caption, { color: real ? color.great : color.text3 }]}>{real ? '  yours' : '  default'}</Text>
+        </Text>
+        <Text style={[font.caption, { marginTop: 2 }]} numberOfLines={2}>
           {sub}
         </Text>
       </View>
-      <Text style={[type.bodyStrong, { fontVariant: ['tabular-nums'] }]}>{value}</Text>
+      <Text style={font.statSm}>{value}</Text>
     </View>
   );
 }
@@ -391,89 +436,34 @@ function LogForm({ u, onSave, initial, saveLabel = 'Save day' }: { u: Units; onS
   };
 
   return (
-    <Card style={{ gap: space(4) }}>
-      <View style={styles.dayRow}>
-        <Pressable onPress={() => set({ day: shiftDay(d.day, -1) })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Previous day" style={styles.dayBtn}>
-          <Text style={styles.dayChevron}>‹</Text>
-        </Pressable>
-        <Text style={[type.bodyStrong, { flex: 1, textAlign: 'center' }]}>{fmtDay(dayToTs(d.day))}</Text>
-        <Pressable
-          onPress={() => d.day < today && set({ day: shiftDay(d.day, 1) })}
-          disabled={d.day >= today}
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel="Next day"
-          style={[styles.dayBtn, d.day >= today && { opacity: 0.3 }]}
-        >
-          <Text style={styles.dayChevron}>›</Text>
-        </Pressable>
-      </View>
-      <View style={{ flexDirection: 'row', gap: space(3) }}>
-        <BigInput label={u.unit === 'km' ? 'Kilometres driven' : 'Miles driven'} value={d.dist} onChange={(t) => set({ dist: t })} suffix={u.unit} />
-        <BigInput label="Gas money spent" value={d.gas} onChange={(t) => set({ gas: t })} prefix={u.symSuffix ? undefined : u.sym} suffix={u.symSuffix ? u.sym : undefined} placeholder="0" />
+    <Panel pad="lg" style={{ gap: space.lg }}>
+      <Stepper
+        label={fmtDay(dayToTs(d.day))}
+        onPrev={() => set({ day: shiftDay(d.day, -1) })}
+        onNext={() => d.day < today && set({ day: shiftDay(d.day, 1) })}
+        nextDisabled={d.day >= today}
+        prevLabel="Previous day"
+        nextLabel="Next day"
+      />
+      <View style={{ flexDirection: 'row', gap: space.sm }}>
+        <FigureInput label={u.unit === 'km' ? 'Kilometres driven' : 'Miles driven'} value={d.dist} onChange={(t) => set({ dist: t })} suffix={u.unit} />
+        <FigureInput label="Gas money spent" value={d.gas} onChange={(t) => set({ gas: t })} prefix={u.symSuffix ? undefined : u.sym} suffix={u.symSuffix ? u.sym : undefined} placeholder="0" />
       </View>
       {more ? (
-        <View style={{ flexDirection: 'row', gap: space(3) }}>
-          <BigInput small label={u.volume === 'L' ? 'Litres' : 'Gallons'} value={d.vol} onChange={(t) => set({ vol: t })} />
-          <BigInput small label={u.volume === 'L' ? 'Price per litre' : 'Price per gallon'} value={d.price} onChange={(t) => set({ price: t })} />
-          <BigInput small label="Trips" value={d.trips} onChange={(t) => set({ trips: t })} integer />
+        <View style={{ flexDirection: 'row', gap: space.xs }}>
+          <FigureInput compact label={u.volume === 'L' ? 'Litres' : 'Gallons'} value={d.vol} onChange={(t) => set({ vol: t })} />
+          <FigureInput compact label={u.volume === 'L' ? 'Price / litre' : 'Price / gal'} value={d.price} onChange={(t) => set({ price: t })} />
+          <FigureInput compact label="Trips" value={d.trips} onChange={(t) => set({ trips: t })} integer />
         </View>
       ) : (
-        <Pressable onPress={() => setMore(true)} accessibilityRole="button" hitSlop={8}>
-          <Text style={styles.link}>+ Gallons, price per gallon, trips (optional)</Text>
-        </Pressable>
+        <TextAction label="+ Gallons, price per gallon, trips (optional)" onPress={() => setMore(true)} />
       )}
       {more && !d.gas && parseLocaleNumber(d.vol) > 0 && parseLocaleNumber(d.price) > 0 ? (
-        <Text style={type.tiny}>Gas money will be {money(Math.round(parseLocaleNumber(d.vol) * parseLocaleNumber(d.price) * 100) / 100, u)}.</Text>
+        <Text style={font.caption}>Gas money will be {money(Math.round(parseLocaleNumber(d.vol) * parseLocaleNumber(d.price) * 100) / 100, u)}.</Text>
       ) : null}
-      <Button label={saveLabel} onPress={() => void save()} loading={busy} />
-      {msg ? <Text style={[type.small, { color: msg.ok ? colors.great : colors.ok }]}>{msg.text}</Text> : null}
-    </Card>
-  );
-}
-
-function BigInput({
-  label,
-  value,
-  onChange,
-  prefix,
-  suffix,
-  placeholder,
-  small,
-  integer,
-}: {
-  label: string;
-  value: string;
-  onChange: (t: string) => void;
-  prefix?: string;
-  suffix?: string;
-  placeholder?: string;
-  small?: boolean;
-  integer?: boolean;
-}) {
-  const [focused, setFocused] = useState(false);
-  return (
-    <View style={{ flex: 1, minWidth: 0 }}>
-      <Text style={type.label} numberOfLines={1}>
-        {label}
-      </Text>
-      <View style={[styles.bigBox, small && { minHeight: 48 }, focused && { borderColor: colors.accent, backgroundColor: colors.surfaceHi }]}>
-        {prefix ? <Text style={styles.affix}>{prefix}</Text> : null}
-        <TextInput
-          value={value}
-          onChangeText={onChange}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          keyboardType={integer ? 'number-pad' : 'decimal-pad'}
-          placeholder={placeholder ?? (integer ? '0' : '0.0')}
-          placeholderTextColor={colors.textTertiary}
-          accessibilityLabel={label}
-          returnKeyType="done"
-          style={[styles.bigInput, small && { fontSize: 17 }]}
-        />
-        {suffix ? <Text style={styles.affix}>{suffix}</Text> : null}
-      </View>
-    </View>
+      <Btn label={saveLabel} size="lg" onPress={() => void save()} loading={busy} />
+      {msg ? <Text style={[font.bodyStrong, { color: msg.ok ? color.great : color.warn, fontSize: 15 }]}>{msg.text}</Text> : null}
+    </Panel>
   );
 }
 
@@ -495,10 +485,10 @@ function LogSheet({
       {entry ? (
         <>
           <LogForm key={entry.id} u={u} initial={draftFrom(entry, u)} saveLabel="Save changes" onSave={(e) => onSave({ ...e, id: entry.id })} />
-          <Button
+          <Btn
             label="Delete this day"
-            variant="danger"
-            style={{ marginTop: space(3) }}
+            kind="danger"
+            style={{ marginTop: space.sm }}
             onPress={() =>
               Alert.alert('Delete this day?', 'It is removed from your log and your cost per mile is worked out again.', [
                 { text: 'Keep it', style: 'cancel' },
@@ -523,7 +513,7 @@ function repeatText(e: ExpenseEntry, u: Units): string {
   return r.every === 1 ? `every ${one}` : `every ${r.every} ${many}`;
 }
 
-function ExpenseRow({ e, u, basis, last, onPress }: { e: ExpenseEntry; u: Units; basis: CostBasis; last: boolean; onPress: () => void }) {
+function ExpenseRow({ e, u, basis, onPress }: { e: ExpenseEntry; u: Units; basis: CostBasis; onPress: () => void }) {
   const pm = expensePerMile(e, basis);
   const skipped = basis.skipped.find((s) => s.id === e.id);
   return (
@@ -531,22 +521,22 @@ function ExpenseRow({ e, u, basis, last, onPress }: { e: ExpenseEntry; u: Units;
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${e.name}, ${money(e.amount, u)} ${repeatText(e, u)}. Edit`}
-      style={({ pressed }) => [styles.logRow, !last && styles.rowBorder, pressed && { opacity: 0.7 }]}
+      style={({ pressed }) => [styles.logRow, pressed && { backgroundColor: color.layer2 }]}
     >
       <View style={{ flex: 1 }}>
-        <Text style={type.bodyStrong}>
+        <Text style={font.bodyStrong}>
           {e.name}
-          {e.receiptUri ? <Text style={[type.tiny, { color: colors.textSecondary }]}>  · receipt</Text> : null}
+          {e.receiptUri ? <Text style={[font.caption, { color: color.text2 }]}>  · receipt</Text> : null}
         </Text>
-        <Text style={type.small}>
+        <Text style={font.caption}>
           {money(e.amount, u)} {repeatText(e, u)}
         </Text>
       </View>
       <View style={{ alignItems: 'flex-end' }}>
         {pm != null ? (
-          <Text style={[type.bodyStrong, { fontVariant: ['tabular-nums'] }]}>{perUnit(pm, u)}</Text>
+          <Text style={font.statSm}>{perUnit(pm, u)}</Text>
         ) : (
-          <Text style={[type.tiny, { color: colors.ok, textAlign: 'right' }]}>{skipped?.why === 'needs_mileage' ? 'Needs weekly\nmiles' : 'Not counted'}</Text>
+          <Text style={[font.caption, { color: color.warn, textAlign: 'right' }]}>{skipped?.why === 'needs_mileage' ? 'Needs weekly\nmiles' : 'Not counted'}</Text>
         )}
       </View>
     </Pressable>
@@ -643,36 +633,30 @@ function ExpenseForm({ initial, u, askWeekly, onSaved }: { initial: ExpenseEntry
   };
 
   return (
-    <View style={{ gap: space(4) }}>
-      <View style={styles.catWrap}>
-        {(Object.keys(CATEGORY_LABEL) as ExpenseCategory[]).map((c) => {
-          const active = c === category;
-          return (
-            <Pressable
-              key={c}
-              onPress={() => pickCategory(c)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              style={[styles.catChip, active && { backgroundColor: colors.accentSoft, borderColor: colors.accentLine }]}
-            >
-              <Text style={[type.small, { color: active ? colors.accent : colors.text, fontWeight: '600' }]}>{CATEGORY_LABEL[c]}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      <View>
-        <Text style={type.label}>Name</Text>
-        <TextInput value={name} onChangeText={setName} placeholder="e.g. Car wash" placeholderTextColor={colors.textTertiary} style={styles.textInput} accessibilityLabel="Name" />
-      </View>
-      <View style={{ flexDirection: 'row', gap: space(3) }}>
-        <BigInput label="Amount each time" value={amount} onChange={(t) => {
+    <View style={{ gap: space.lg }}>
+      <ChoiceChips
+        options={(Object.keys(CATEGORY_LABEL) as ExpenseCategory[]).map((c) => ({ value: c, label: CATEGORY_LABEL[c] }))}
+        value={category}
+        onChange={pickCategory}
+      />
+      <List>
+        <TextBox label="Name" value={name} onChangeText={setName} placeholder="e.g. Car wash" autoCapitalize="sentences" />
+      </List>
+      <View style={{ flexDirection: 'row' }}>
+        <FigureInput
+          label="Amount each time"
+          value={amount}
+          onChange={(t) => {
             setError(null);
             setAmount(t);
-          }} prefix={u.symSuffix ? undefined : u.sym} suffix={u.symSuffix ? u.sym : undefined} />
+          }}
+          prefix={u.symSuffix ? undefined : u.sym}
+          suffix={u.symSuffix ? u.sym : undefined}
+        />
       </View>
-      <View style={{ gap: space(2) }}>
-        <Text style={type.label}>Repeats every</Text>
-        <Segmented
+      <View style={{ gap: space.xs }}>
+        <Text style={font.overline}>Repeats every</Text>
+        <Segment
           options={[
             { value: 'miles', label: u.unit === 'km' ? 'Kilometres' : 'Miles' },
             { value: 'time', label: 'Time' },
@@ -683,46 +667,57 @@ function ExpenseForm({ initial, u, askWeekly, onSaved }: { initial: ExpenseEntry
       </View>
       {kind === 'miles' ? (
         <View style={{ flexDirection: 'row' }}>
-          <BigInput label={`Every how many ${u.distWord}`} value={everyDist} onChange={(t) => {
+          <FigureInput
+            label={`Every how many ${u.distWord}`}
+            value={everyDist}
+            onChange={(t) => {
               setError(null);
               setEveryDist(t);
-            }} suffix={u.unit} integer />
+            }}
+            suffix={u.unit}
+            integer
+          />
         </View>
       ) : (
-        <View style={{ gap: space(3) }}>
+        <View style={{ gap: space.sm }}>
           <View style={{ flexDirection: 'row' }}>
-            <BigInput label="Every" value={everyN} onChange={(t) => {
+            <FigureInput
+              label="Every"
+              value={everyN}
+              onChange={(t) => {
                 setError(null);
                 setEveryN(t);
-              }} integer />
+              }}
+              integer
+            />
           </View>
-          <Segmented
+          <Segment
             options={(['day', 'week', 'month', 'year'] as TimeUnit[]).map((x) => ({ value: x, label: UNIT_WORD[x][parseLocaleNumber(everyN) === 1 ? 0 : 1] }))}
             value={timeUnit}
             onChange={setTimeUnit}
           />
           {askWeekly ? (
-            <View style={styles.askBox}>
-              <Text style={type.bodyStrong}>One question, asked once</Text>
-              <Text style={[type.small, { marginTop: 2, marginBottom: space(3) }]}>
+            <Panel pad="md" tint={color.infoSoft}>
+              <Text style={[font.bodyStrong, { color: color.info }]}>One question, asked once</Text>
+              <Text style={[font.body, { fontSize: 15, lineHeight: 21, marginTop: 2, marginBottom: space.sm, color: color.text }]}>
                 To spread a monthly or yearly cost over your {u.distWord}, about how far do you drive in a typical week? After two weeks of daily logs, the app uses your log instead.
               </Text>
               <View style={{ flexDirection: 'row' }}>
-                <BigInput small label="Typical week" value={weekly} onChange={setWeekly} suffix={u.unit} integer />
+                <FigureInput compact label="Typical week" value={weekly} onChange={setWeekly} suffix={u.unit} integer />
               </View>
-            </View>
+            </Panel>
           ) : null}
         </View>
       )}
       {ReceiptPicker.available ? (
-        <View style={{ gap: space(2) }}>
-          <Text style={type.label}>Receipt photo (optional)</Text>
+        <View style={{ gap: space.xs }}>
+          <Text style={font.overline}>Receipt photo (optional)</Text>
           {receipt ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
               <Image source={{ uri: receipt }} style={styles.receipt} resizeMode="cover" accessibilityLabel="Receipt photo" />
-              <Button
+              <Btn
                 label="Remove photo"
-                variant="ghost"
+                kind="plain"
                 size="sm"
                 onPress={() => {
                   if (receipt === picked.current) {
@@ -734,10 +729,11 @@ function ExpenseForm({ initial, u, askWeekly, onSaved }: { initial: ExpenseEntry
               />
             </View>
           ) : (
-            <Button
+            <Btn
               label="Add receipt photo"
-              variant="secondary"
+              kind="secondary"
               size="sm"
+              icon={<Glyph.Plus size={12} />}
               onPress={async () => {
                 const uri = await ReceiptPicker.pick();
                 if (!uri) return;
@@ -749,12 +745,12 @@ function ExpenseForm({ initial, u, askWeekly, onSaved }: { initial: ExpenseEntry
           )}
         </View>
       ) : null}
-      {error ? <Text style={[type.small, { color: colors.ok }]}>{error}</Text> : null}
-      <Button label={initial ? 'Save changes' : 'Add expense'} onPress={() => void save()} loading={busy} />
+      {error ? <Text style={[font.bodyStrong, { color: color.warn, fontSize: 15 }]}>{error}</Text> : null}
+      <Btn label={initial ? 'Save changes' : 'Add expense'} size="lg" onPress={() => void save()} loading={busy} />
       {initial ? (
-        <Button
+        <Btn
           label="Delete this expense"
-          variant="danger"
+          kind="danger"
           onPress={() =>
             Alert.alert('Delete this expense?', 'Its receipt photo is deleted too.', [
               { text: 'Keep it', style: 'cancel' },
@@ -783,9 +779,9 @@ function WeeklyMilesRow({ u, value, needed, onSave }: { u: Units; value: number 
       {editing ? (
         <>
           <View style={{ flex: 1, flexDirection: 'row' }}>
-            <BigInput small label="Typical week" value={text} onChange={setText} suffix={u.unit} integer />
+            <FigureInput compact label="Typical week" value={text} onChange={setText} suffix={u.unit} integer />
           </View>
-          <Button
+          <Btn
             label="Save"
             size="sm"
             onPress={async () => {
@@ -793,7 +789,7 @@ function WeeklyMilesRow({ u, value, needed, onSave }: { u: Units; value: number 
               await onSave(n > 0 ? fromUnit(n, u.unit) : null);
               setEditing(false);
             }}
-            style={{ alignSelf: 'flex-end' }}
+            style={{ alignSelf: 'flex-end', minHeight: 52 }}
           />
         </>
       ) : (
@@ -803,95 +799,25 @@ function WeeklyMilesRow({ u, value, needed, onSave }: { u: Units; value: number 
             setEditing(true);
           }}
           accessibilityRole="button"
-          style={{ flex: 1 }}
+          style={({ pressed }) => [{ flex: 1 }, pressed && { opacity: 0.7 }]}
         >
-          <Text style={type.small}>
+          <Text style={[font.body, { fontSize: 15 }]}>
             {value != null ? `Typical week: ${dist(value, u)} ` : `Some costs need your typical weekly ${u.distWord}. `}
-            <Text style={styles.link}>{value != null ? 'Change' : 'Set it'}</Text>
+            <Text style={{ color: color.info, fontWeight: '600' }}>{value != null ? 'Change' : 'Set it'}</Text>
           </Text>
-          <Text style={type.tiny}>Used for monthly and yearly costs until you have two weeks of daily logs.</Text>
+          <Text style={font.caption}>Used for monthly and yearly costs until you have two weeks of daily logs.</Text>
         </Pressable>
       )}
     </View>
   );
 }
 
-// ---------------------------------------------------------------------------------------
-// Bottom sheet
-// ---------------------------------------------------------------------------------------
-
-function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
-  const insets = useSafeAreaInsets();
-  return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" />
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + space(4) }]}>
-        <View style={styles.grabber} />
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: space(4) }}>
-          <Text style={[type.h2, { flex: 1 }]}>{title}</Text>
-          <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close">
-            <Text style={styles.link}>Close</Text>
-          </Pressable>
-        </View>
-        <ScrollView style={{ maxHeight: 560 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          {children}
-        </ScrollView>
-      </View>
-    </Modal>
-  );
-}
-
 const styles = StyleSheet.create({
-  rateNum: { fontSize: 48, fontWeight: '700', letterSpacing: -1.6, fontVariant: ['tabular-nums'], marginTop: space(1) },
-  split: { borderRadius: radius.md, backgroundColor: colors.bgElevated, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space(4) },
-  splitRow: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingVertical: space(3), minHeight: 56 },
-  splitDot: { width: 8, height: 8, borderRadius: 4 },
-  rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  tiles: { flexDirection: 'row', gap: space(2), marginTop: space(3) },
-  logRow: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingVertical: space(3), minHeight: 60 },
-  dayRow: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
-  dayBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceHi },
-  dayChevron: { color: colors.text, fontSize: 24, fontWeight: '300', marginTop: -3 },
-  bigBox: {
-    marginTop: space(2),
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 60,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.borderHi,
-    backgroundColor: colors.bgElevated,
-    paddingHorizontal: space(3),
-  },
-  bigInput: { flex: 1, minWidth: 0, color: colors.text, fontSize: 24, fontWeight: '700', paddingVertical: 8, fontVariant: ['tabular-nums'] },
-  affix: { color: colors.textTertiary, fontSize: 15, fontWeight: '600', marginHorizontal: 3 },
-  link: { color: colors.accent, fontWeight: '600', fontSize: 14 },
-  catWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2) },
-  catChip: { borderRadius: radius.pill, borderWidth: 1, borderColor: colors.borderHi, backgroundColor: colors.surfaceHi, paddingHorizontal: 14, paddingVertical: 9, minHeight: 40, justifyContent: 'center' },
-  textInput: {
-    marginTop: space(2),
-    minHeight: 52,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.borderHi,
-    backgroundColor: colors.bgElevated,
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: '500',
-    paddingHorizontal: space(4),
-  },
-  askBox: { borderRadius: radius.md, borderWidth: 1, borderColor: colors.accentLine, backgroundColor: colors.accentSoft, padding: space(4) },
-  receipt: { width: 72, height: 96, borderRadius: radius.sm, backgroundColor: colors.raised },
-  weeklyRow: { flexDirection: 'row', alignItems: 'center', gap: space(3), marginTop: space(3), paddingHorizontal: space(1) },
-  scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.62)' },
-  sheet: {
-    backgroundColor: colors.bgElevated,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: colors.borderHi,
-    paddingHorizontal: space(5),
-    paddingTop: space(3),
-  },
-  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: colors.raised, marginBottom: space(4) },
+  splitBar: { flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', gap: 2, marginTop: space.lg, marginBottom: space.xs },
+  splitRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 56, paddingVertical: space.xs },
+  swatch: { width: 12, height: 12, borderRadius: 3 },
+  logRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 64, paddingVertical: space.sm, paddingHorizontal: space.lg },
+  receipt: { width: 72, height: 96, borderRadius: radius.sm, backgroundColor: color.layer3 },
+  weeklyRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.sm, paddingHorizontal: space.xxs },
+  privacy: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.xxl, paddingHorizontal: space.xxs },
 });

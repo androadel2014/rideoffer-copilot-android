@@ -5,8 +5,7 @@ import { useStore } from '../../state/createStore';
 import { appStore } from '../../state/appStore';
 import { completeOnboarding } from '../../state/settingsStore';
 import { refreshOverlayPermission } from '../../state/watchController';
-import { Button, IconCircle, Notice, OverlayMock, Screen, StepDots } from '../components';
-import { colors, space, type } from '../theme';
+import { Banner, Btn, color, font, Glyph, GlyphTile, OverlayPreview, Page, Progress, space } from '../ds';
 
 interface Step {
   kicker: string;
@@ -56,6 +55,7 @@ const STEPS: Step[] = [
   },
 ];
 
+/** vc15 onboarding: progress on top, art, words, and Next / Back pinned to the bottom. */
 export function OnboardingScreen() {
   const [i, setI] = useState(0);
   const overlayAllowed = useStore(appStore, (s) => s.overlayAllowed);
@@ -63,27 +63,33 @@ export function OnboardingScreen() {
   const last = i === STEPS.length - 1;
 
   return (
-    <Screen contentStyle={{ flexGrow: 1 }}>
-      <StepDots count={STEPS.length} index={i} />
-
-      <View style={{ flex: 1, justifyContent: 'center', paddingVertical: space(6) }}>
+    <Page
+      footer={
+        <View style={{ flexDirection: 'row', gap: space.xs }}>
+          {i > 0 ? <Btn label="Back" kind="secondary" size="lg" onPress={() => setI(i - 1)} style={{ flex: 1 }} /> : null}
+          <Btn label={last ? 'Get started' : 'Next'} size="lg" onPress={() => (last ? void completeOnboarding() : setI(i + 1))} style={{ flex: 2 }} />
+        </View>
+      }
+    >
+      <Progress count={STEPS.length} index={i} />
+      <View style={{ paddingTop: space.xl }}>
         <Art kind={step.art} />
-        <Text style={[type.label, { color: colors.textSecondary, marginTop: space(8) }]}>{step.kicker}</Text>
-        <Text style={[type.h1, { marginTop: space(2), lineHeight: 37 }]}>{step.title}</Text>
+        <Text style={[font.overline, { marginTop: space.xxl }]}>{step.kicker}</Text>
+        <Text style={[font.title, { marginTop: space.xxs, lineHeight: 40 }]}>{step.title}</Text>
         {step.body.map((p, k) => (
-          <Text key={k} style={[type.body, { marginTop: space(3), fontSize: 16.5, lineHeight: 25 }]}>
+          <Text key={k} style={[font.body, { marginTop: space.sm, fontSize: 17, lineHeight: 25 }]}>
             {p}
           </Text>
         ))}
         {step.art === 'layers' ? (
-          <View style={{ marginTop: space(5) }}>
+          <View style={{ marginTop: space.lg }}>
             {overlayAllowed ? (
-              <Notice tone="good" title="Display over other apps is on. You're set." />
+              <Banner tone="good" title="Display over other apps is on. You're set." />
             ) : (
-              <Button
+              <Btn
                 label="Open Android settings"
-                sublabel="Turn on RideOffer Copilot, then press Back"
-                variant="secondary"
+                sub="Turn on RideOffer Copilot, then press Back"
+                kind="secondary"
                 size="lg"
                 onPress={async () => {
                   await ScreenWatcher.openOverlaySettings();
@@ -94,21 +100,15 @@ export function OnboardingScreen() {
           </View>
         ) : null}
       </View>
-
-      <View style={{ gap: space(3) }}>
-        <Button label={last ? 'Get started' : 'Next'} size="lg" onPress={() => (last ? void completeOnboarding() : setI(i + 1))} />
-        {i > 0 ? <Button label="Back" variant="ghost" onPress={() => setI(i - 1)} /> : null}
-      </View>
-    </Screen>
+    </Page>
   );
 }
 
 function Art({ kind }: { kind: Step['art'] }) {
-  if (kind === 'overlay' || kind === 'layers') return <OverlayMock verdict="GREAT" scale={kind === 'overlay' ? 1 : 0.8} />;
-  const glyph = kind === 'capture' ? '◉' : '✓';
+  if (kind === 'overlay' || kind === 'layers') return <OverlayPreview verdict="GREAT" scale={kind === 'overlay' ? 1 : 0.85} />;
   return (
-    <View style={{ alignItems: 'flex-start' }}>
-      <IconCircle glyph={glyph} size={104} />
-    </View>
+    <GlyphTile size={112} tint={color.layer2}>
+      {kind === 'capture' ? <Glyph.Eye size={46} /> : <Glyph.Lock size={42} />}
+    </GlyphTile>
   );
 }

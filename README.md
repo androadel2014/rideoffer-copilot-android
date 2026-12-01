@@ -8,6 +8,18 @@ A copilot for Uber/Lyft drivers in the DC metro. Tap **Start Watching** before g
 
 ---
 
+## What's new in versionCode 15 (1.5.0): complete redesign ("Cockpit")
+
+Full details, screen by screen: **[CHANGELOG-vc15.md](CHANGELOG-vc15.md)**.
+
+- **New design system, `src/ui/ds/`.** Tokens, layout, controls, data display and feedback, built for reading at arm's length in a car mount. It replaces `src/ui/components.tsx` and `src/ui/theme.ts`, which are deleted.
+- **Every screen rebuilt on it** with new layouts: Watch, History, Offer detail, Try the grader, My car, Settings, Zones, Start Watching, onboarding and the tab dock.
+- **The native verdict overlay is redesigned.** It is now a dark card with a solid verdict band and NET figures up to 66 sp. The payload and the overlay's mechanics are unchanged.
+- **Behaviour is frozen at vc14.** `tests/v15.test.ts` holds the SHA-256 of every logic file in vc14 (engine, state, storage, sync, export, network, config, OCR, privacy, receipt picker) and fails if any of them changes.
+- **Version:** `versionCode 15`, `versionName 1.5.0`. This is set in `app.json`, in the gradle default (`plugins/withReleaseSigning.js`) and in `ROC_VERSION_CODE` in `.github/workflows/release-aab.yml`. Note that vc14 left the workflow at "13"; see the changelog.
+
+---
+
 ## What's new in versionCode 14 (1.4.0): Real Cost Engine + design pass
 
 Full details, test results and the choices made where the spec was open: **[CHANGELOG-vc14.md](CHANGELOG-vc14.md)**.

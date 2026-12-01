@@ -9,7 +9,6 @@ import { appStore } from './state/appStore';
 import { loadCosts } from './state/costStore';
 import { loadSettings, settingsStore } from './state/settingsStore';
 import { initWatchController } from './state/watchController';
-import { Screen } from './ui/components';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { NavigationProvider, useNav } from './ui/navigation';
 import { CarScreen } from './ui/screens/CarScreen';
@@ -22,7 +21,7 @@ import { SettingsScreen } from './ui/screens/SettingsScreen';
 import { WatchScreen } from './ui/screens/WatchScreen';
 import { ZonesScreen } from './ui/screens/ZonesScreen';
 import { TabBar } from './ui/TabBar';
-import { colors } from './ui/theme';
+import { color } from './ui/ds';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -51,7 +50,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <View style={{ flex: 1, backgroundColor: color.canvas }}>
         <ErrorBoundary>{ready ? <NavigationProvider><Root /></NavigationProvider> : null}</ErrorBoundary>
       </View>
     </SafeAreaProvider>
@@ -80,17 +79,16 @@ function Root() {
     default:
       return (
         <View style={{ flex: 1 }}>
-          <Screen padBottom={0}>
-            {nav.tab === 'watch' ? (
-              <WatchScreen />
-            ) : nav.tab === 'history' ? (
-              <HistoryScreen />
-            ) : nav.tab === 'car' ? (
-              <CarScreen />
-            ) : (
-              <SettingsScreen />
-            )}
-          </Screen>
+          {/* vc15: each tab screen owns its <Page> (scroll + large header). */}
+          {nav.tab === 'watch' ? (
+            <WatchScreen />
+          ) : nav.tab === 'history' ? (
+            <HistoryScreen />
+          ) : nav.tab === 'car' ? (
+            <CarScreen />
+          ) : (
+            <SettingsScreen />
+          )}
           <TabBar />
         </View>
       );

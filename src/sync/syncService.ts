@@ -13,7 +13,7 @@ import { buildBatch, classifyStatus, MAX_BATCH, type SyncOutcome } from './paylo
  * Grading never waits on sync: callers fire-and-forget `kickSync()`.
  */
 
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.5.0';
 const INTERVAL_MS = 2 * 60 * 1000;
 const KICK_DELAY_MS = 8 * 1000;
 

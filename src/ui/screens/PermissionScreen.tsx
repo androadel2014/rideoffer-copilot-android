@@ -4,9 +4,8 @@ import { ScreenWatcher } from '../../../modules/screen-watcher';
 import { useStore } from '../../state/createStore';
 import { appStore } from '../../state/appStore';
 import { refreshOverlayPermission } from '../../state/watchController';
-import { Button, Card, IconCircle, Notice, OverlayMock, Screen, StepDots, TopBar } from '../components';
+import { Banner, Btn, color, font, Glyph, GlyphTile, OverlayPreview, Page, Panel, Progress, space, Steps } from '../ds';
 import { useNav, type PermissionKind } from '../navigation';
-import { colors, radius, space, type } from '../theme';
 import { begin } from './WatchScreen';
 
 const REASONS: Record<string, string> = {
@@ -24,6 +23,10 @@ const REASONS: Record<string, string> = {
   native_unavailable: 'This build does not include the screen-watching module (for example, Expo Go).',
 };
 
+/**
+ * vc15 Start Watching flow. Content scrolls; the actions are pinned to the bottom so the
+ * next step is always under the driver's thumb. Logic is unchanged from vc14.
+ */
 export function PermissionScreen({ kind, reason }: { kind: PermissionKind; reason?: string }) {
   const nav = useNav();
   const overlayAllowed = useStore(appStore, (s) => s.overlayAllowed);
@@ -48,147 +51,148 @@ export function PermissionScreen({ kind, reason }: { kind: PermissionKind; reaso
 
   if (kind === 'overlay_needed') {
     return (
-      <Screen>
-        <TopBar title="Start Watching" subtitle={overlayAllowed ? 'Step 1 of 2 · done' : 'Step 1 of 2'} onBack={nav.pop} />
-        <StepDots count={2} index={overlayAllowed ? 1 : 0} />
-
-        <Text style={[type.label, { color: colors.textSecondary, marginTop: space(6) }]}>One permission: Display over other apps</Text>
-        <Text style={[type.h1, { marginTop: space(2) }]}>Show the verdict on top of Uber and Lyft</Text>
-        <Text style={[type.body, { marginTop: space(3), fontSize: 17, lineHeight: 25 }]}>
-          When a ride offer comes in, RideOffer Copilot puts a small card right on top of it: what the ride really pays
-          per hour and per mile after car costs, and Great, OK or Bad. Android only allows that with "Display over
-          other apps".
+      <Page
+        title="Start Watching"
+        subtitle={overlayAllowed ? 'Step 1 of 2 · done' : 'Step 1 of 2'}
+        onBack={nav.pop}
+        footer={
+          overlayAllowed ? (
+            <View style={styles.actions}>
+              <Btn label="Continue" sub="Step 2 of 2 · screen capture" size="lg" loading={status === 'requesting'} onPress={() => void tryStart()} />
+              <Btn label="Not now" kind="plain" size="sm" onPress={nav.pop} />
+            </View>
+          ) : (
+            <View style={styles.actions}>
+              <Btn label="Open Android settings" sub="Display over other apps" size="lg" onPress={() => void ScreenWatcher.openOverlaySettings()} />
+              <View style={{ flexDirection: 'row', gap: space.xs }}>
+                <Btn
+                  label="Watch without it"
+                  kind="secondary"
+                  size="sm"
+                  loading={status === 'requesting'}
+                  onPress={() => void tryStart()}
+                  style={{ flex: 1 }}
+                />
+                <Btn label="Not now" kind="plain" size="sm" onPress={nav.pop} style={{ flex: 1 }} />
+              </View>
+            </View>
+          )
+        }
+      >
+        <Progress count={2} index={overlayAllowed ? 1 : 0} />
+        <Text style={[font.overline, { marginTop: space.xl }]}>One permission: Display over other apps</Text>
+        <Text style={[font.title, { marginTop: space.xxs, fontSize: 30 }]}>Show the verdict on top of Uber and Lyft</Text>
+        <Text style={[font.body, { marginTop: space.sm, fontSize: 17, lineHeight: 25 }]}>
+          When a ride offer comes in, RideOffer Copilot puts a small card right on top of it: what the ride really pays per hour and per mile after car
+          costs, and Great, OK or Bad. Android only allows that with "Display over other apps".
         </Text>
 
-        {overlayAllowed ? (
-          <View style={{ marginTop: space(6), gap: space(3) }}>
-            <Notice tone="good" title="Display over other apps is on" body="Next, Android will ask to share your screen. Pick “Entire screen”, then Start." />
-            <Button label="Continue" sublabel="Step 2 of 2 · screen capture" size="lg" loading={status === 'requesting'} onPress={() => void tryStart()} />
-            <Button label="Not now" variant="ghost" onPress={nav.pop} />
-          </View>
-        ) : (
-          <View style={{ marginTop: space(6), gap: space(3) }}>
-            <Card style={styles.howTo}>
-              <Text style={type.label}>In the screen that opens</Text>
-              <Bullet n={1} text="Find RideOffer Copilot in the list (it may open directly)." />
-              <Bullet n={2} text='Switch on "Allow display over other apps".' />
-              <Bullet n={3} text="Press Back to return here. This screen updates by itself." />
-            </Card>
-            <Button
-              label="Open Android settings"
-              sublabel={'Display over other apps'}
-              size="lg"
-              onPress={() => void ScreenWatcher.openOverlaySettings()}
-            />
-            <Button
-              label="Watch without it"
-              sublabel="Offers are still graded and saved to History"
-              variant="secondary"
-              loading={status === 'requesting'}
-              onPress={() => void tryStart()}
-            />
-            <Button label="Not now" variant="ghost" onPress={nav.pop} />
-          </View>
-        )}
-        <View style={{ marginTop: space(8), marginBottom: space(2) }}>
-          <OverlayMock verdict="GREAT" scale={0.92} />
+        <View style={{ marginTop: space.xl }}>
+          <OverlayPreview verdict="GREAT" scale={0.95} />
         </View>
 
-        <Card style={{ marginTop: space(4), gap: space(4) }}>
-          <PlainPoint glyph="↗" title="It never blocks your taps" body="Touches pass straight through to the driver app, so Accept always works." />
-          <PlainPoint glyph="✕" title="You decide when it goes" body="It stays on the offer until you tap ✕ or swipe it away. The next offer replaces it." />
-          <PlainPoint glyph="✓" title="You turn it on once" body="Android remembers it. You can switch it off any time in Android settings." />
-        </Card>
+        {overlayAllowed ? (
+          <View style={{ marginTop: space.xl }}>
+            <Banner tone="good" title="Display over other apps is on" body="Next, Android will ask to share your screen. Pick “Entire screen”, then Start." />
+          </View>
+        ) : (
+          <Panel pad="lg" style={{ marginTop: space.xl }}>
+            <Text style={[font.overline, { marginBottom: space.md }]}>In the screen that opens</Text>
+            <Steps
+              items={[
+                { title: 'Find RideOffer Copilot in the list (it may open directly).' },
+                { title: 'Switch on "Allow display over other apps".' },
+                { title: 'Press Back to return here. This screen updates by itself.' },
+              ]}
+            />
+          </Panel>
+        )}
 
-      </Screen>
+        <Panel pad="lg" style={{ marginTop: space.xs, gap: space.lg }}>
+          <Point icon={<Glyph.Layers size={18} />} title="It never blocks your taps" body="Touches pass straight through to the driver app, so Accept always works." />
+          <Point icon={<Glyph.Close size={12} />} title="You decide when it goes" body="It stays on the offer until you tap ✕ or swipe it away. The next offer replaces it." />
+          <Point icon={<Glyph.Check size={14} tint={color.text} />} title="You turn it on once" body="Android remembers it. You can switch it off any time in Android settings." />
+        </Panel>
+      </Page>
     );
   }
 
   if (kind === 'unsupported') {
     return (
-      <Screen>
-        <TopBar title="Not available" onBack={nav.pop} />
-        <Hero glyph="!" title="Screen watching isn't available here" tone={colors.ok} />
-        <Text style={[type.body, { marginTop: space(4), fontSize: 17 }]}>
-          {REASONS[reason ?? ''] ?? 'This device or build cannot capture the screen.'} You can still use History,
-          Settings and "Try the grader".
+      <Page title="Not available" onBack={nav.pop} footer={<Btn label="Back" size="lg" onPress={nav.pop} />}>
+        <Hero tone="warn" title="Screen watching isn't available here" />
+        <Text style={[font.body, { marginTop: space.md, fontSize: 17, lineHeight: 25 }]}>
+          {REASONS[reason ?? ''] ?? 'This device or build cannot capture the screen.'} You can still use History, Settings and "Try the grader".
         </Text>
-        <Button label="Back" size="lg" onPress={nav.pop} style={{ marginTop: space(8) }} />
-      </Screen>
+      </Page>
     );
   }
 
   const denied = kind === 'capture_denied';
   return (
-    <Screen>
-      <TopBar title="Start Watching" subtitle="Step 2 of 2 · screen capture" onBack={nav.pop} />
-      <StepDots count={2} index={1} />
-      <View style={{ marginTop: space(6) }}>
-        <Hero glyph="◉" title={denied ? "Screen capture wasn't allowed" : "Screen capture couldn't start"} tone={denied ? colors.ok : colors.bad} />
+    <Page
+      title="Start Watching"
+      subtitle="Step 2 of 2 · screen capture"
+      onBack={nav.pop}
+      footer={
+        <View style={styles.actions}>
+          <Btn label="Try again" size="lg" loading={status === 'requesting'} onPress={() => void tryStart()} />
+          <View style={{ flexDirection: 'row', gap: space.xs }}>
+            {!denied ? <Btn label="Open app settings" kind="secondary" size="sm" onPress={() => void ScreenWatcher.openAppSettings()} style={{ flex: 1 }} /> : null}
+            <Btn label="Not now" kind="plain" size="sm" onPress={nav.pop} style={{ flex: 1 }} />
+          </View>
+        </View>
+      }
+    >
+      <Progress count={2} index={1} />
+      <View style={{ marginTop: space.xl }}>
+        <Hero tone={denied ? 'warn' : 'bad'} title={denied ? "Screen capture wasn't allowed" : "Screen capture couldn't start"} />
       </View>
-      <Text style={[type.body, { marginTop: space(4), fontSize: 17, lineHeight: 25 }]}>
+      <Text style={[font.body, { marginTop: space.md, fontSize: 17, lineHeight: 25 }]}>
         {denied
           ? 'RideOffer Copilot has to see the offer card to grade it. Nothing is recorded: each screen is read on this phone and discarded immediately.'
           : REASONS[reason ?? ''] ?? 'Something went wrong while starting screen capture.'}
       </Text>
-      <Card style={[styles.howTo, { marginTop: space(5) }]}>
-        <Text style={type.label}>When Android asks</Text>
-        <Bullet n={1} text={'Choose "Entire screen" (not "A single app").'} />
-        <Bullet n={2} text={'Tap "Start" or "Start now".'} />
-        <Bullet n={3} text="Then switch to Uber Driver or Lyft Driver." />
-      </Card>
-      <View style={{ gap: space(3), marginTop: space(6) }}>
-        <Button label="Try again" size="lg" loading={status === 'requesting'} onPress={() => void tryStart()} />
-        {!denied ? <Button label="Open app settings" variant="secondary" onPress={() => void ScreenWatcher.openAppSettings()} /> : null}
-        <Button label="Not now" variant="ghost" onPress={nav.pop} />
-      </View>
-    </Screen>
+      <Panel pad="lg" style={{ marginTop: space.xl }}>
+        <Text style={[font.overline, { marginBottom: space.md }]}>When Android asks</Text>
+        <Steps
+          items={[
+            { title: 'Choose "Entire screen" (not "A single app").' },
+            { title: 'Tap "Start" or "Start now".' },
+            { title: 'Then switch to Uber Driver or Lyft Driver.' },
+          ]}
+        />
+      </Panel>
+    </Page>
   );
 }
 
-function Hero({ glyph, title, tone = colors.accent }: { glyph: string; title: string; tone?: string }) {
+function Hero({ title, tone }: { title: string; tone: 'warn' | 'bad' }) {
+  const c = tone === 'bad' ? color.bad : color.warn;
   return (
-    <View style={{ alignItems: 'flex-start' }}>
-      <View style={{ marginBottom: space(5) }}>
-        <IconCircle glyph={glyph} tone={tone} size={72} />
-      </View>
-      <Text style={[type.h1, { fontSize: 28, lineHeight: 34 }]}>{title}</Text>
+    <View>
+      <GlyphTile size={72} tint={tone === 'bad' ? 'rgba(255,69,58,0.14)' : 'rgba(255,159,10,0.14)'}>
+        <Glyph.Alert size={28} tint={c} />
+      </GlyphTile>
+      <Text style={[font.title, { marginTop: space.lg, fontSize: 30 }]}>{title}</Text>
     </View>
   );
 }
 
-function PlainPoint({ glyph, title, body }: { glyph: string; title: string; body: string }) {
+function Point({ icon, title, body }: { icon: React.ReactNode; title: string; body: string }) {
   return (
-    <View style={{ flexDirection: 'row', gap: space(4), alignItems: 'flex-start' }}>
-      <IconCircle glyph={glyph} size={36} />
+    <View style={{ flexDirection: 'row', gap: space.md, alignItems: 'flex-start' }}>
+      <GlyphTile size={40} tint={color.layer3}>
+        {icon}
+      </GlyphTile>
       <View style={{ flex: 1 }}>
-        <Text style={type.bodyStrong}>{title}</Text>
-        <Text style={[type.small, { marginTop: 2 }]}>{body}</Text>
+        <Text style={font.bodyStrong}>{title}</Text>
+        <Text style={[font.body, { fontSize: 15, lineHeight: 21, marginTop: 2 }]}>{body}</Text>
       </View>
-    </View>
-  );
-}
-
-function Bullet({ n, text }: { n: number; text: string }) {
-  return (
-    <View style={{ flexDirection: 'row', gap: space(3), alignItems: 'flex-start' }}>
-      <View style={styles.bulletNum}>
-        <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '700' }}>{n}</Text>
-      </View>
-      <Text style={[type.body, { flex: 1, color: colors.text }]}>{text}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  howTo: { gap: space(3), backgroundColor: colors.surface },
-  bulletNum: {
-    width: 22,
-    height: 22,
-    borderRadius: radius.pill,
-    backgroundColor: colors.accentSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 1,
-  },
+  actions: { gap: space.xs },
 });
