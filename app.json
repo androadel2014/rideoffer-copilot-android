@@ -3,7 +3,7 @@
     "name": "RideOffer Copilot",
     "slug": "rideoffer-copilot",
     "scheme": "rideoffercopilot",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -14,7 +14,7 @@
     ],
     "android": {
       "package": "com.rideoffercopilot.android",
-      "versionCode": 16,
+      "versionCode": 17,
       "edgeToEdgeEnabled": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",

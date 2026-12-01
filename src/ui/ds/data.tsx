@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { formatPerHour, formatPerMile } from '../../engine/grading';
 import { US_FORMAT, type MoneyFormat } from '../../engine/market';
@@ -21,9 +21,12 @@ export function VerdictTag({ verdict, size = 'md' }: { verdict: Verdict | null |
 }
 
 /**
- * The verdict block: the in-app twin of the on-screen overlay card. A solid band carries
- * the verdict word (and rider rating); below it NET per hour and NET per mile are the two
- * biggest things on screen, each with its GROSS figure underneath, then the reason.
+ * The verdict block: the in-app twin of the on-screen overlay card (vc17 layout, same as
+ * the overlay). A solid band carries the verdict word (and rider rating). Below it the
+ * hourly rate in BOTH forms, side by side and equally prominent: GROSS / HOUR (fare ÷
+ * total time) and NET / HOUR (after car cost). Under each, as the secondary row, the
+ * per-mile figure of the same kind (left column all gross, right column all net). Then the
+ * reason. "≈" marks both hourly figures when the offer's total time was not fully read.
  */
 export function VerdictPanel({
   verdict,
@@ -31,6 +34,7 @@ export function VerdictPanel({
   netPerMile,
   grossPerHour,
   grossPerMile,
+  hourEstimated,
   reason,
   meta,
   rating,
@@ -44,6 +48,8 @@ export function VerdictPanel({
   netPerMile: number | null;
   grossPerHour?: number | null;
   grossPerMile?: number | null;
+  /** vc17: the total time was not fully read (see timeIsEstimated / recordTimeEstimated). */
+  hourEstimated?: boolean;
   reason?: string | null;
   meta?: string | null;
   rating?: string | null;
@@ -53,8 +59,17 @@ export function VerdictPanel({
   style?: StyleProp<ViewStyle>;
 }) {
   const t = verdictTone(verdict);
-  const numSize = size === 'hero' ? 64 : size === 'compact' ? 36 : 48;
+  const maxSize = size === 'hero' ? 64 : size === 'compact' ? 36 : 48;
   const unit = fmt.unit === 'km' ? 'km' : 'mile';
+  const approx = (v: string) => (hourEstimated && v !== '—' ? `≈${v}` : v);
+  const grossHour = approx(formatPerHour(grossPerHour ?? null, fmt));
+  const netHour = approx(formatPerHour(netPerHour, fmt));
+  // Equal prominence: ONE size for both hourly figures, the largest at which the longer of
+  // the two fits its column (condensed figures are about 0.55 em per character).
+  const [rowWidth, setRowWidth] = useState(0);
+  const colWidth = rowWidth > 0 ? (rowWidth - space.md * 2 - 1) / 2 : 0;
+  const longest = Math.max(grossHour.length, netHour.length, 1);
+  const heroSize = colWidth > 0 ? Math.max(22, Math.min(maxSize, Math.floor(colWidth / (0.55 * longest)))) : maxSize;
   return (
     <View style={[styles.vp, style]}>
       <View style={[styles.vpBand, { backgroundColor: t.solid, minHeight: size === 'compact' ? 44 : 56 }]}>
@@ -67,10 +82,16 @@ export function VerdictPanel({
         ) : null}
       </View>
       <View style={[styles.vpBody, size === 'compact' && { padding: space.md, paddingTop: space.sm }]}>
-        <View style={{ flexDirection: 'row' }}>
-          <Figure label="Net per hour" value={formatPerHour(netPerHour, fmt)} gross={grossPerHour != null ? formatPerHour(grossPerHour, fmt) : null} size={numSize} />
+        <View style={{ flexDirection: 'row' }} onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}>
+          <Figure
+            label="Gross / hour"
+            value={grossHour}
+            subLabel={`Gross / ${unit}`}
+            sub={formatPerMile(grossPerMile ?? null, fmt)}
+            size={heroSize}
+          />
           <View style={styles.vpDivider} />
-          <Figure label={`Net per ${unit}`} value={formatPerMile(netPerMile, fmt)} gross={grossPerMile != null ? formatPerMile(grossPerMile, fmt) : null} size={numSize} />
+          <Figure label="Net / hour" value={netHour} subLabel={`Net / ${unit}`} sub={formatPerMile(netPerMile, fmt)} size={heroSize} />
         </View>
         {reason ? (
           <Text style={[font.subheading, { marginTop: space.md, fontSize: size === 'compact' ? 15 : 17, lineHeight: 23 }]} numberOfLines={3}>
@@ -84,20 +105,26 @@ export function VerdictPanel({
   );
 }
 
-function Figure({ label, value, gross, size }: { label: string; value: string; gross: string | null; size: number }) {
+function Figure({ label, value, subLabel, sub, size }: { label: string; value: string; subLabel: string; sub: string; size: number }) {
   return (
     <View style={{ flex: 1, minWidth: 0 }}>
       <Text style={font.overline} numberOfLines={1}>
         {label}
       </Text>
-      <Text style={[styles.vpFigure, { fontSize: size, lineHeight: size * 1.08 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
+      <Text
+        style={[styles.vpFigure, { fontSize: size, lineHeight: size * 1.08 }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.5}
+        accessibilityLabel={`${label} ${value}`}
+      >
         {value}
       </Text>
-      {gross ? (
-        <Text style={[font.caption, { color: color.text2 }]} numberOfLines={1}>
-          Gross <Text style={{ fontFamily: NUMERIC_FAMILY, fontWeight: '700', color: color.text2 }}>{gross}</Text>
-        </Text>
-      ) : null}
+      <Text style={[font.caption, styles.vpSub]} numberOfLines={1} accessibilityLabel={`${subLabel} ${sub}`}>
+        <Text style={styles.vpSubLabel}>{subLabel.toUpperCase()}</Text>
+        {'  '}
+        <Text style={styles.vpSubValue}>{sub}</Text>
+      </Text>
     </View>
   );
 }
@@ -302,6 +329,9 @@ const styles = StyleSheet.create({
   vpBody: { padding: space.lg, paddingTop: space.md },
   vpDivider: { width: StyleSheet.hairlineWidth, backgroundColor: color.stroke, marginHorizontal: space.md },
   vpFigure: { fontFamily: NUMERIC_FAMILY, fontWeight: '700', color: color.text, letterSpacing: -1, fontVariant: ['tabular-nums'], includeFontPadding: false, marginTop: 2 },
+  vpSub: { marginTop: space.xxs, color: color.text2 },
+  vpSubLabel: { fontSize: 11.5, fontWeight: '700', letterSpacing: 1.1, color: color.text3 },
+  vpSubValue: { fontFamily: NUMERIC_FAMILY, fontSize: 17, fontWeight: '700', color: color.text2, fontVariant: ['tabular-nums'] },
   tile: { flex: 1, minWidth: 0, backgroundColor: color.layer1, borderRadius: radius.md, padding: space.md },
   mixBar: { flexDirection: 'row', height: 6, borderRadius: 3, overflow: 'hidden', marginTop: space.md, gap: 2 },
   kv: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 56, paddingVertical: space.sm, paddingHorizontal: space.lg },

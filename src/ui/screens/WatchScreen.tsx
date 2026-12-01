@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { recordTimeEstimated } from '../../engine/evaluate';
 import { formatFor, getMarket, recordFormat } from '../../engine/market';
 import { useStore } from '../../state/createStore';
 import { appStore } from '../../state/appStore';
@@ -162,6 +163,7 @@ export function WatchScreen() {
               netPerMile={lastOffer.netPerMile}
               grossPerHour={lastOffer.grossPerHour}
               grossPerMile={lastOffer.grossPerMile}
+              hourEstimated={recordTimeEstimated(lastOffer)}
               reason={lastOffer.reason}
               rating={lastOffer.riderRating != null ? `★ ${fmtRating(lastOffer.riderRating, lf)}` : null}
               meta={[

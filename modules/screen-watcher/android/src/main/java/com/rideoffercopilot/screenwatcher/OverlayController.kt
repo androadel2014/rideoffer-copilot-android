@@ -17,6 +17,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -47,8 +48,9 @@ import androidx.core.widget.TextViewCompat
  *   without its verdict.
  * - Per-card identity: a verdict for a card older than the newest emitted card is never
  *   drawn (CardPresence.isLatest).
- * - Shows NET $/hr and $/mi (big) with GROSS $/hr and $/mi beneath each, plus the rider
- *   rating ("★ 4.94", vc12).
+ * - vc17: shows GROSS $/hr and NET $/hr side by side as two equally big figures, each
+ *   with its per-mile figure beneath (gross/mi, net/mi), plus the rider rating
+ *   ("★ 4.94", vc12). Hourly figures are marked "≈" when the total time was not fully read.
  * - vc15 layout ("Cockpit"): dark graphite card outlined in the verdict colour; a solid
  *   verdict band on top (tier word + rating, ✕ handle at its right end); the two NET
  *   figures in a condensed face up to 66 sp; reason, meta, car-cost line, rate badge and
@@ -191,31 +193,52 @@ internal object OverlayController {
         setPadding(dp(20), dp(14), dp(20), dp(18))
       }
 
-      // 2) The two figures a driver reads at a glance: NET $/hr and NET $/mi, with the
-      //    GROSS figure for the same unit directly beneath each (vc13 owner decision).
+      // 2) vc17: the hourly rate in BOTH forms, side by side and equally prominent:
+      //    GROSS / HOUR (fare ÷ total time) | NET / HOUR (after car cost). Each column
+      //    keeps its per-mile figure as the secondary row (left all gross, right all net),
+      //    so it is always clear which number is which. Values and labels come unchanged
+      //    from the payload; "≈" marks both hourly figures when the offer's total time was
+      //    not fully read (hourEstimated).
+      val est = p["hourEstimated"] == true
+      val approx = { v: String -> if (est && v != "—") "≈$v" else v }
       val headline = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
       }
-      headline.addView(
-        headlineColumn(
-          ctx, (p["hourLabel"] as? String) ?: "NET / HOUR", (p["hour"] as? String) ?: "—",
-          (p["grossHourLabel"] as? String) ?: "GROSS / HOUR", p["grossHour"] as? String, ink, ink2, ink3, condensed, ::dp
-        ),
-        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+      val grossCol = headlineColumn(
+        ctx, (p["grossHourLabel"] as? String) ?: "GROSS / HOUR", approx((p["grossHour"] as? String) ?: "—"),
+        (p["grossMileLabel"] as? String) ?: "GROSS / MILE", p["grossMile"] as? String, ink, ink2, ink3, condensed, ::dp
       )
+      val netCol = headlineColumn(
+        ctx, (p["hourLabel"] as? String) ?: "NET / HOUR", approx((p["hour"] as? String) ?: "—"),
+        (p["mileLabel"] as? String) ?: "NET / MILE", p["mile"] as? String, ink, ink2, ink3, condensed, ::dp
+      )
+      headline.addView(grossCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
       headline.addView(View(ctx).apply {
         setBackgroundColor(Color.argb(46, 255, 255, 255))
       }, LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT).apply {
         marginStart = dp(14); marginEnd = dp(14)
       })
-      headline.addView(
-        headlineColumn(
-          ctx, (p["mileLabel"] as? String) ?: "NET / MILE", (p["mile"] as? String) ?: "—",
-          (p["grossMileLabel"] as? String) ?: "GROSS / MILE", p["grossMile"] as? String, ink, ink2, ink3, condensed, ::dp
-        ),
-        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-      )
+      headline.addView(netCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
       body.addView(headline)
+      // Equal prominence: each figure shrinks to fit its column; then both are set to the
+      // smaller of the two sizes so neither ever reads bigger than the other.
+      // Runs once, after the first layout pass (when auto-size has picked each size).
+      headline.viewTreeObserver.addOnGlobalLayoutListener(object : ViewTreeObserver.OnGlobalLayoutListener {
+        override fun onGlobalLayout() {
+          try {
+            headline.viewTreeObserver.removeOnGlobalLayoutListener(this)
+            val a = grossCol.findViewWithTag<TextView>(HERO_TAG)
+            val b = netCol.findViewWithTag<TextView>(HERO_TAG)
+            if (a != null && b != null && a.width > 0 && b.width > 0) {
+              val px = minOf(a.textSize, b.textSize)
+              for (tv in listOf(a, b)) {
+                TextViewCompat.setAutoSizeTextTypeWithDefaults(tv, TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE)
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
+              }
+            }
+          } catch (_: Throwable) {}
+        }
+      })
 
       // 3) Why: the short human reason, then what the figures are based on.
       val reasonText = (p["reason"] as? String) ?: ""
@@ -586,15 +609,16 @@ internal object OverlayController {
   }
 
   /**
-   * vc15: an instrument-style overline label, a huge condensed NET figure that shrinks
-   * to fit (e.g. "$1.42/mi"), and the GROSS figure for the same unit beneath it (vc13).
+   * vc15/vc17: an instrument-style overline label, a huge condensed hourly figure that
+   * shrinks to fit (e.g. "$22/hr"), and, as the secondary row, the per-mile figure of the
+   * same kind (gross under gross, net under net).
    */
   private fun headlineColumn(
     ctx: Context,
     label: String,
     value: String,
-    grossLabel: String,
-    grossValue: String?,
+    subLabel: String,
+    subValue: String?,
     ink: Int,
     ink2: Int,
     ink3: Int,
@@ -611,6 +635,7 @@ internal object OverlayController {
       maxLines = 1
     })
     col.addView(TextView(ctx).apply {
+      tag = HERO_TAG
       text = value
       setTextColor(ink)
       typeface = numeric
@@ -619,18 +644,21 @@ internal object OverlayController {
       setTextSize(TypedValue.COMPLEX_UNIT_SP, 62f)
       TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 28, 66, 2, TypedValue.COMPLEX_UNIT_SP)
     }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(74)))
-    if (!grossValue.isNullOrBlank()) {
+    if (!subValue.isNullOrBlank()) {
       col.addView(TextView(ctx).apply {
-        text = "$grossLabel  $grossValue"
+        text = "$subLabel  $subValue"
         setTextColor(ink2)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         maxLines = 1
-        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 10, 14, 1, TypedValue.COMPLEX_UNIT_SP)
-      }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(20)))
+        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 10, 16, 1, TypedValue.COMPLEX_UNIT_SP)
+      }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(22)).apply { topMargin = dp(2) })
     }
     return col
   }
+
+  // vc17: marks the big hourly figure in each headline column.
+  private const val HERO_TAG = "roc_hero"
 
   // vc16 timing
   private const val PARK_MS = 6_000L

@@ -69,6 +69,8 @@ export interface OverlayPayload {
   costLine?: string;
   /** vc14: which car-cost rate was used, "Your real rate $0.27/mi (from 23 logged days)". */
   rateBadge?: string;
+  /** vc17: the offer's total time was not fully read: show both $/hr figures as ≈ estimates. */
+  hourEstimated?: boolean;
 }
 
 interface Subscription {

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { deleteOffer, getOffer } from '../../db/database';
+import { recordTimeEstimated } from '../../engine/evaluate';
 import { formatPerDistance, getMarket, recordFormat } from '../../engine/market';
 import type { OfferRecord } from '../../engine/records';
 import { bumpHistory } from '../../state/appStore';
@@ -102,6 +103,7 @@ export function OfferDetailScreen({ id }: { id: number }) {
         netPerMile={o.netPerMile}
         grossPerHour={o.grossPerHour}
         grossPerMile={o.grossPerMile}
+        hourEstimated={recordTimeEstimated(o)}
         reason={o.reason}
         rating={o.riderRating != null ? `★ ${fmtRating(o.riderRating, f)}` : null}
         fmt={f}

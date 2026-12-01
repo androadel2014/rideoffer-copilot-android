@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { SAMPLE_CARDS } from '../../config/samples';
-import { gradeParsed } from '../../engine/evaluate';
+import { gradeParsed, timeIsEstimated } from '../../engine/evaluate';
 import { CURRENCIES, fromUnit, getMarket, toUnit } from '../../engine/market';
 import type { ParsedOffer } from '../../engine/types';
 import { useStore } from '../../state/createStore';
@@ -160,6 +160,7 @@ function Result({ ev }: { ev: Evaluation }) {
       netPerMile={grade.netPerMile}
       grossPerHour={grade.gradable ? grade.grossPerHour : null}
       grossPerMile={grade.gradable ? grade.grossPerMile : null}
+      hourEstimated={timeIsEstimated(ev.parsed, grade)}
       reason={grade.reason}
       fmt={fmt}
     >

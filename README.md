@@ -8,6 +8,16 @@ A copilot for Uber/Lyft drivers in the DC metro. Tap **Start Watching** before g
 
 ---
 
+## What's new in versionCode 17 (1.7.0): both hourly rates on the verdict card
+
+Details: **[CHANGELOG-vc17.md](CHANGELOG-vc17.md)**.
+
+- **GROSS / HOUR and NET / HOUR are shown side by side as two equally big figures,** with GROSS / MILE and NET / MILE beneath them as the secondary row.
+- **$/hr always uses the offer's total time** (pickup + trip). There is never a 60-minute fallback. When the total time wasn't fully read, both hourly figures show "≈" and a warning says why.
+- **The in-app verdict panel** (Watch, offer details, Try the grader) uses the same two-hero layout and the same "≈" rule, so the app and the overlay always agree.
+
+---
+
 ## What's new in versionCode 16 (1.6.0): overlay timing fix + delivery offers
 
 Details: **[CHANGELOG-vc16.md](CHANGELOG-vc16.md)**.

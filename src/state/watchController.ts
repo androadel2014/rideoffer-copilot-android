@@ -4,7 +4,7 @@ import { grossNetFields } from './grossNet';
 import { AppState, PermissionsAndroid, Platform } from 'react-native';
 import { ScreenWatcher, parseCardLines, type CardEventPayload } from '../../modules/screen-watcher';
 import { endSession, insertOffer, insertWait, startSession } from '../db/database';
-import { evaluateInput, gradeParsed, toRecord, type Evaluation } from '../engine/evaluate';
+import { evaluateInput, gradeParsed, timeIsEstimated, toRecord, type Evaluation } from '../engine/evaluate';
 import { buildOverlay, cleanAnchor, type OverlayAnchor } from '../engine/overlay';
 import type { OfferRecord } from '../engine/records';
 import type { ParsedOffer } from '../engine/types';
@@ -206,7 +206,9 @@ export async function showVerdictOverlay(
   // vc14: "net" is after the rate actually used (real or default), plus this request's
   // cost breakdown and a badge saying which rate it was.
   const { costLine, rateBadge } = costCardFields(ev.grade, ev.cost, ev.fmt);
-  const payload = { ...content, ...grossNetFields(ev.grade, ev.cost.perMile, ev.fmt), costLine, rateBadge };
+  // vc17: the hourly figures are marked ≈ when the offer's total time was not fully read.
+  const hourEstimated = timeIsEstimated(ev.parsed, ev.grade);
+  const payload = { ...content, ...grossNetFields(ev.grade, ev.cost.perMile, ev.fmt), costLine, rateBadge, hourEstimated };
   // cardSeq = per-card identity: native never lets an older card's verdict replace a newer one.
   return ScreenWatcher.showOverlay(cardSeq ? { ...payload, cardSeq } : payload);
 }

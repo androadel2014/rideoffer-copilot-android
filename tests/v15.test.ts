@@ -7,7 +7,9 @@ import path from 'node:path';
 /**
  * vc15 = complete redesign with ALL behaviour frozen at vc14.
  * vc16 = overlay timing fix + delivery-offer parsing. The only logic file allowed to
- * change was src/ocr/parser.ts; its hash below was updated on purpose. Every other hash is
+ * change was src/ocr/parser.ts; its hash below was updated on purpose.
+ * vc17 = verdict-card hourly hero. src/engine/evaluate.ts and src/state/watchController.ts
+ * changed on purpose (the ≈ estimate marker); their hashes were updated. Every other hash is
  * still vc14's.
  *
  * VC14_LOGIC is the SHA-256 of every logic file in vc14 (engine, state, storage, sync,
@@ -29,7 +31,8 @@ const VC14_LOGIC: Record<string, string> = {
   'src/config/validate.ts': '0263b1f705919821190402d5ecc194a023aa4c74b1ad863336ed9a0bc6f7589d',
   'src/db/database.ts': 'fac5949c4ac0e5a595e924edfb79174ea0d4175c9f34f305cc7664eb38695773',
   'src/engine/costEngine.ts': '3abe4067c58d8e177862c91e6c2485d3a8a14c0e0463eab35e2bb396e8a75d99',
-  'src/engine/evaluate.ts': 'cd9cacb102a491a77213f463fc89d0ef458ec653c374938bbda61355c6a4df14',
+  // vc17: deliberately changed (hourly figures marked ≈ when the total time was not fully read).
+  'src/engine/evaluate.ts': '365c14ce7366f4d206950495eed27a9685d4acb79ed33706a192c63bd5716ea3',
   'src/engine/grading.ts': 'f050e8aae78ead3fd0c57b22eabb29cc82ef4ddffb033c9b84cadd6c857262ea',
   'src/engine/market.ts': '1c87a4467e9cc9d3ac4b6f8ba2dbd12694e0d32ec84137e35cf0ce94b3b872b9',
   'src/engine/overlay.ts': '10961079b71ca4f879b5f8a226cd486724cde870f8cfc9189fa6d9e5e76356da',
@@ -52,7 +55,8 @@ const VC14_LOGIC: Record<string, string> = {
   'src/state/createStore.ts': '647c19ea75f14a25f565796b737cac79ea630c2e795889413fc52e1c836fcea6',
   'src/state/grossNet.ts': 'e9aba3282af6dfeb2186a66b063079347baf2b3d8b1228d2c40d0ba280d726b7',
   'src/state/settingsStore.ts': 'b8d0ec234ab90a34b573a2a21baaca710b52c3d17a0b86cbb38a6ad1522fb807',
-  'src/state/watchController.ts': '4897fa8a80d9d6d08f2083454a9e521baab19c5868729a62bb87183a51afaa7c',
+  // vc17: deliberately changed (hourly figures marked ≈ when the total time was not fully read).
+  'src/state/watchController.ts': '87398695acea7cedbfb0467c13dcdc31f7b220f73eaccad55e096d1bdaf38c44',
   'src/sync/payload.ts': '640f3160252a6997a770480a21ff1186d2f32d1bc11cbc4d769a7248fdd736b7',
   'src/sync/syncService.ts': 'f7c876b96f8fff087b00deb929499d66f75430b59ecab16b24c94952006e4a91',
 };

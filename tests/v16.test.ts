@@ -217,10 +217,11 @@ test('vc16 hard rules: still no Accessibility Service; consent and capture code 
   }
 });
 
-test('vc16: versionCode 16, versionName 1.6.0 (app config, gradle default and release workflow)', () => {
+// vc17: the exact version check moved to tests/v17.test.ts. This only checks the code never
+// goes back below vc16, in all three places that set it.
+test('vc16: versionCode is at least 16 (app config, gradle default and release workflow)', () => {
   const app = JSON.parse(readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
-  assert.equal(app.expo.android.versionCode, 16);
-  assert.equal(app.expo.version, '1.6.0');
-  assert.match(readFileSync(path.join(ROOT, 'plugins/withReleaseSigning.js'), 'utf8'), /\?: "16"/);
-  assert.match(readFileSync(path.join(ROOT, '.github/workflows/release-aab.yml'), 'utf8'), /ROC_VERSION_CODE: "16"/);
+  assert.ok(app.expo.android.versionCode >= 16);
+  assert.match(readFileSync(path.join(ROOT, 'plugins/withReleaseSigning.js'), 'utf8'), /\?: "(1[6-9]|[2-9]\d)"/);
+  assert.match(readFileSync(path.join(ROOT, '.github/workflows/release-aab.yml'), 'utf8'), /ROC_VERSION_CODE: "(1[6-9]|[2-9]\d)"/);
 });
