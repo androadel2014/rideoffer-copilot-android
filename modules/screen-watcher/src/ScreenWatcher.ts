@@ -65,6 +65,10 @@ export interface OverlayPayload {
   grossHourLabel?: string;
   grossMileLabel?: string;
   netNote?: string;
+  /** vc14: this request's cost, "gas ≈ $3.12 · wear & expenses ≈ $5.40 · total cost $8.52". */
+  costLine?: string;
+  /** vc14: which car-cost rate was used, "Your real rate $0.27/mi (from 23 logged days)". */
+  rateBadge?: string;
 }
 
 interface Subscription {

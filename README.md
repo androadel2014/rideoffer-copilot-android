@@ -8,6 +8,19 @@ A copilot for Uber/Lyft drivers in the DC metro. Tap **Start Watching** before g
 
 ---
 
+## What's new in versionCode 14 (1.4.0): Real Cost Engine + design pass
+
+Full details, test results and the choices made where the spec was open: **[CHANGELOG-vc14.md](CHANGELOG-vc14.md)**.
+
+1. **Real Cost Engine** (`src/engine/costEngine.ts`, new **My car** tab). The driver logs each day's miles and gas money and keeps a book of recurring expenses: an amount every N miles (oil $85 every 5,000 mi) or every N days, weeks, months or years (insurance $180 a month). Receipt photos are optional. The app learns his real cost per mile: fuel = total gas ÷ total miles, plus each expense spread per mile. That replaces the fixed 0.30 in `NET = gross − miles × rate`. With nothing logged, the fixed default applies exactly as in vc13. With partial data, the default fills only the missing piece, and the card says so.
+   - The verdict card gains a cost line for each request (`gas ≈ $4.15 · wear & expenses ≈ $4.37 · total cost $8.52`) and a rate badge (`Your real rate $0.27/mi (from 20 logged days)` or `Default rate $0.30/mi (log your days to make it real)`).
+   - Grading stays on NET with the vc13 thresholds, and `grading.ts` is byte-identical. All cost data is local only: never synced, never exported.
+2. **Design pass.** Premium dark theme (graphite surfaces, calm type, sentence-case labels, one accent), plain-English labels throughout, and copy corrected to match vc13 behaviour (the verdict stays until you close it). Same screens and flows, plus the My car tab.
+
+Version: `versionCode 14`, `versionName 1.4.0`. Tests: 106 (82 from vc13 + 24 new). The MediaProjection consent and capture code (`ScreenWatcherModule.kt`, `ScreenWatchService.kt`) is byte-identical to vc13, and a test checks it. Receipt photos use a separate module, `modules/receipt-picker`, which needs no permissions.
+
+---
+
 ## What's new in versionCode 13 (owner field test of vc12)
 
 The owner's words: the verdict must appear the moment the request arrives, stay visible until he swipes it away or closes it, and never interfere with closing or accepting the Uber/Lyft request underneath. He also asked for gross and net side by side. The grading engine (`src/engine/*`) is byte-identical to vc12. Detection is still screen capture + on-device OCR, with **no Accessibility service** (project rule and Play policy, confirmed by the owner for this round).

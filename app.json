@@ -3,23 +3,23 @@
     "name": "RideOffer Copilot",
     "slug": "rideoffer-copilot",
     "scheme": "rideoffercopilot",
-    "version": "1.0.0",
+    "version": "1.4.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#0A0C10",
+    "backgroundColor": "#08090B",
     "newArchEnabled": true,
     "platforms": [
       "android"
     ],
     "android": {
       "package": "com.rideoffercopilot.android",
-      "versionCode": 13,
+      "versionCode": 14,
       "edgeToEdgeEnabled": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/adaptive-icon-mono.png",
-        "backgroundColor": "#0A0C10"
+        "backgroundColor": "#08090B"
       },
       "permissions": [
         "android.permission.FOREGROUND_SERVICE",
@@ -57,7 +57,7 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 180,
           "resizeMode": "contain",
-          "backgroundColor": "#0A0C10"
+          "backgroundColor": "#08090B"
         }
       ],
       "./plugins/withPrivacyHardening.js",

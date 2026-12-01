@@ -1,8 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
-import { getMarket, recordFormat } from '../../engine/market';
+import { formatFor, getMarket, recordFormat } from '../../engine/market';
 import { useStore } from '../../state/createStore';
 import { appStore } from '../../state/appStore';
+import { costStore, learnedBasis } from '../../state/costStore';
+import { rateText } from '../../state/costCard';
 import { settingsStore } from '../../state/settingsStore';
 import { refreshOverlayPermission, startWatching, stopWatching } from '../../state/watchController';
 import { Button, Card, Chip, Notice, PageHeader, RateHeadline, SectionLabel, Stat } from '../components';
@@ -25,6 +27,10 @@ export function WatchScreen() {
   const watching = status === 'watching';
   const now = useTicker(watching);
   const market = getMarket(home);
+  // vc14: which car-cost rate offers are graded with right now.
+  const settings = useStore(settingsStore, (s) => s.settings);
+  const costs = useStore(costStore, (s) => s);
+  const basis = useMemo(() => learnedBasis(settings), [settings, costs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Start Watching flow: step 1 is "Display over other apps" (if not yet allowed),
   // step 2 is Android's screen-capture prompt.
@@ -70,15 +76,15 @@ export function WatchScreen() {
           </View>
           <View style={styles.timerRow}>
             <View style={{ flex: 1 }}>
-              <Text style={type.label}>{waitStartedAt ? 'Waiting for next offer' : 'On a trip / offer open'}</Text>
+              <Text style={type.label}>{waitStartedAt ? 'Waiting for the next offer' : 'Offer open or on a trip'}</Text>
               <Text style={styles.timer}>{waitStartedAt ? fmtClock((now - waitStartedAt) / 1000) : '—'}</Text>
             </View>
             <View style={{ alignItems: 'flex-end' }}>
-              <Text style={type.label}>Session</Text>
+              <Text style={type.label}>Time online</Text>
               <Text style={[type.number, { fontSize: 22 }]}>{sessionStartedAt ? fmtClock((now - sessionStartedAt) / 1000) : '—'}</Text>
             </View>
           </View>
-          <Button label="Stop Watching" sublabel="Ends screen capture" variant="danger" size="lg" onPress={() => void stopWatching()} />
+          <Button label="Stop Watching" sublabel="Stops reading your screen" variant="danger" size="lg" onPress={() => void stopWatching()} />
         </Card>
       ) : (
         <Card style={styles.startCard}>
@@ -109,6 +115,12 @@ export function WatchScreen() {
               okText={`${market.currency} · ${market.unit === 'km' ? 'kilometres' : 'miles'} · change in Settings`}
               onPress={() => nav.setTab('settings')}
             />
+            <ReadyRow
+              ok
+              title={basis.source === 'default' ? `Car cost: default ${rateText(basis, formatFor(home))}` : `Car cost: your rate ${rateText(basis, formatFor(home))}`}
+              okText={basis.source === 'default' ? 'Log your days in My car to use your real cost' : `Learned from ${basis.loggedDays} logged day${basis.loggedDays === 1 ? '' : 's'} in My car`}
+              onPress={() => nav.setTab('car')}
+            />
           </View>
         </Card>
       )}
@@ -128,7 +140,7 @@ export function WatchScreen() {
           <Stat label="Bad" value={String(stats.bad)} tone={colors.bad} />
         </View>
         {stats.unreadable > 0 ? (
-          <Text style={[type.tiny, { marginTop: space(3) }]}>{stats.unreadable} card(s) couldn't be read and were marked CHECK.</Text>
+          <Text style={[type.tiny, { marginTop: space(3) }]}>{stats.unreadable === 1 ? "1 offer couldn't be read and was marked CHECK." : `${stats.unreadable} offers couldn't be read and were marked CHECK.`}</Text>
         ) : null}
       </Card>
 
@@ -165,7 +177,7 @@ export function WatchScreen() {
                 To {lastOffer.dropoffArea}
               </Text>
             ) : null}
-            <Text style={[styles.link, { marginTop: space(3) }]}>View all details ›</Text>
+            <Text style={[styles.link, { marginTop: space(3) }]}>See full details ›</Text>
           </Card>
         </Pressable>
       ) : (
@@ -183,9 +195,9 @@ export function WatchScreen() {
         <>
           <SectionLabel>How it works</SectionLabel>
           <Card style={{ gap: space(5) }}>
-            <HowStep n={1} title="Start Watching here" body='Allow "Display over other apps" once, then pick "Entire screen" when Android asks to share.' />
-            <HowStep n={2} title="Go online in Uber or Lyft" body="Drive as usual. RideOffer Copilot reads offers quietly on your phone." />
-            <HowStep n={3} title="Glance at the verdict" body="GREAT / OK / BAD with net per hour and per mile floats on the offer card for a few seconds." />
+            <HowStep n={1} title="Tap Start Watching" body='Allow "Display over other apps" once, then choose "Entire screen" when Android asks to share.' />
+            <HowStep n={2} title="Go online in Uber or Lyft" body="Drive as usual. Offers are read on your phone; nothing is sent anywhere." />
+            <HowStep n={3} title="Glance at the verdict" body="What the ride pays per hour and per mile after car costs, with Great, OK or Bad. It stays on the offer until you close it or the next offer arrives." />
           </Card>
         </>
       ) : null}
@@ -216,7 +228,7 @@ function ReadyRow({ ok, title, okText, badText, onPress }: { ok: boolean; title:
       style={({ pressed }) => [styles.readyRow, pressed && { opacity: 0.7 }]}
     >
       <View style={[styles.readyDot, { backgroundColor: ok ? colors.greatSoft : colors.okSoft, borderColor: ok ? colors.greatLine : colors.okLine }]}>
-        <Text style={{ color: ok ? colors.great : colors.ok, fontWeight: '900', fontSize: 13 }}>{ok ? '✓' : '!'}</Text>
+        <Text style={{ color: ok ? colors.great : colors.ok, fontWeight: '700', fontSize: 13 }}>{ok ? '✓' : '!'}</Text>
       </View>
       <View style={{ flex: 1 }}>
         <Text style={[type.bodyStrong, { fontSize: 15 }]}>{title}</Text>
@@ -231,7 +243,7 @@ function HowStep({ n, title, body }: { n: number; title: string; body: string })
   return (
     <View style={{ flexDirection: 'row', gap: space(4) }}>
       <View style={styles.stepNum}>
-        <Text style={{ color: colors.accent, fontWeight: '900', fontSize: 15 }}>{n}</Text>
+        <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 15 }}>{n}</Text>
       </View>
       <View style={{ flex: 1 }}>
         <Text style={type.bodyStrong}>{title}</Text>
@@ -250,8 +262,8 @@ function StatusPill({ watching }: { watching: boolean }) {
       ]}
     >
       <View style={[styles.dot, { backgroundColor: watching ? colors.great : colors.textTertiary }]} />
-      <Text style={{ color: watching ? colors.great : colors.textSecondary, fontWeight: '800', fontSize: 12.5, letterSpacing: 0.8 }}>
-        {watching ? 'LIVE' : 'OFF'}
+      <Text style={{ color: watching ? colors.great : colors.textSecondary, fontWeight: '600', fontSize: 13 }}>
+        {watching ? 'Live' : 'Off'}
       </Text>
     </View>
   );
@@ -304,7 +316,7 @@ const styles = StyleSheet.create({
   liveCard: { borderColor: colors.greatLine, gap: space(5), backgroundColor: colors.surface },
   startCard: { padding: space(4), backgroundColor: colors.surface },
   timerRow: { flexDirection: 'row', alignItems: 'flex-end' },
-  timer: { color: colors.text, fontSize: 46, fontWeight: '900', fontVariant: ['tabular-nums'], letterSpacing: -1.5 },
+  timer: { color: colors.text, fontSize: 46, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -1.5 },
   readyRow: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingVertical: space(2), paddingHorizontal: space(1), minHeight: 52 },
   readyDot: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2), marginTop: space(4) },
@@ -313,10 +325,10 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: 17,
     backgroundColor: colors.accentSoft,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: colors.accentLine,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  link: { color: colors.accent, fontWeight: '800', fontSize: 15 },
+  link: { color: colors.accent, fontWeight: '600', fontSize: 15 },
 });

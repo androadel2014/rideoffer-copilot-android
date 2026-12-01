@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenWatcher } from '../../../modules/screen-watcher';
 import { DEFAULT_GRADING, DEFAULT_SETTINGS } from '../../config/defaults';
 import {
   CURRENCIES,
+  formatFor,
   fromUnit,
   getMarket,
   MARKETS,
@@ -20,6 +21,8 @@ import type { GradingSettings } from '../../engine/types';
 import { configureSync, isSyncActive, refreshPendingCount, syncNow } from '../../sync/syncService';
 import { useStore } from '../../state/createStore';
 import { appStore, bumpHistory } from '../../state/appStore';
+import { costStore, eraseCostData, learnedBasis } from '../../state/costStore';
+import { rateText } from '../../state/costCard';
 import { resetProfile, settingsStore, updateMarket, updateProfile, updateSettings } from '../../state/settingsStore';
 import { evaluateCard, refreshOverlayPermission, showVerdictOverlay } from '../../state/watchController';
 import {
@@ -69,16 +72,16 @@ export function SettingsScreen() {
     <View>
       <PageHeader kicker="Changes apply to the next offer" title="Settings" />
 
-      <SectionLabel>Market and currency</SectionLabel>
+      <SectionLabel>Where you drive</SectionLabel>
       <Card style={styles.group}>
         <ListRow
-          title="Where you drive"
+          title="Country and currency"
           subtitle={`${home.name} · ${home.currency} · ${unit === 'km' ? 'kilometres' : 'miles'}`}
           actionLabel="Change"
           onPress={() => setPicker('home')}
         />
         <ToggleRow
-          label="Detect currency from each offer"
+          label="Read the currency on each offer"
           help={`Reads the currency on the card ($, €, £, E£, SAR…). A card in another currency is graded with that market's settings. A plain "$" means ${CURRENCIES[home.currency].dollar ? home.currency : 'USD'}.`}
           value={ms.autoDetect}
           onChange={(v) => void updateMarket({ autoDetect: v })}
@@ -94,9 +97,9 @@ export function SettingsScreen() {
         onPickMarket={() => setPicker('edit')}
       />
 
-      <SectionLabel>Dead-zone dropoffs</SectionLabel>
+      <SectionLabel>Dropoffs far from busy areas</SectionLabel>
       <Card style={styles.group}>
-        <Text style={[type.small, { paddingTop: space(4) }]}>A trip ending in a dead zone counts the drive back as part of the ride.</Text>
+        <Text style={[type.small, { paddingTop: space(4) }]}>When a trip ends in a dead zone (few rides there), the drive back is counted as part of the ride.</Text>
         <NumberField label="Extra minutes to get back" value={g.deadZoneExtraMinutes} suffix="min" decimals={0} onCommit={(n) => setG({ deadZoneExtraMinutes: n })} />
         <NumberField
           label={`Extra ${unit === 'km' ? 'kilometres' : 'miles'} to get back`}
@@ -106,7 +109,7 @@ export function SettingsScreen() {
           onCommit={(n) => setG({ deadZoneExtraMiles: fromUnit(n, unit) })}
         />
         <ListRow
-          title="Edit zones"
+          title="Hot, neutral and dead zones"
           subtitle={`${counts.hot} hot · ${counts.neutral} neutral · ${counts.dead} dead`}
           actionLabel="Edit"
           onPress={() => nav.push({ name: 'zones' })}
@@ -114,28 +117,28 @@ export function SettingsScreen() {
         />
       </Card>
 
-      <SectionLabel>Warnings</SectionLabel>
+      <SectionLabel>Warnings on the verdict</SectionLabel>
       <Card style={styles.group}>
-        <NumberField label="Long trip: minutes" help="Flag trips at least this long" value={g.longTripMinutes} suffix="min" decimals={0} onCommit={(n) => setG({ longTripMinutes: n })} />
+        <NumberField label="Long trip, minutes" help="Warn when a trip is at least this long" value={g.longTripMinutes} suffix="min" decimals={0} onCommit={(n) => setG({ longTripMinutes: n })} />
         <NumberField
-          label={`Long trip: ${unit === 'km' ? 'kilometres' : 'miles'}`}
+          label={`Long trip, ${unit === 'km' ? 'kilometres' : 'miles'}`}
           value={toUnit(g.longTripMiles, unit)}
           suffix={unitWord}
           decimals={0}
           onCommit={(n) => setG({ longTripMiles: fromUnit(n, unit) })}
         />
-        <NumberField label="Long pickup: minutes" value={g.longPickupMinutes} suffix="min" decimals={0} onCommit={(n) => setG({ longPickupMinutes: n })} />
-        <NumberField label="Flag rider rating below" value={g.lowRatingBelow} suffix="★" decimals={2} onCommit={(n) => setG({ lowRatingBelow: n })} />
+        <NumberField label="Long pickup, minutes" value={g.longPickupMinutes} suffix="min" decimals={0} onCommit={(n) => setG({ longPickupMinutes: n })} />
+        <NumberField label="Warn when rider rating is below" value={g.lowRatingBelow} suffix="★" decimals={2} onCommit={(n) => setG({ lowRatingBelow: n })} />
         <ToggleRow
-          label="Add separate bonus to fare"
-          help='When a card shows "+$3.00" that is not marked included, count it as pay.'
+          label="Count a separate bonus as pay"
+          help='When an offer shows "+$3.00" that is not already included in the fare.'
           value={g.addSeparateBonus}
           onChange={(v) => setG({ addSeparateBonus: v })}
           last
         />
       </Card>
       <Button
-        label="Reset warnings and zones penalty to defaults"
+        label="Reset warnings and dead-zone settings"
         variant="ghost"
         size="sm"
         style={{ marginTop: space(2) }}
@@ -166,17 +169,17 @@ export function SettingsScreen() {
         }}
       />
 
-      <SectionLabel>Overlay</SectionLabel>
+      <SectionLabel>Verdict on top of offers</SectionLabel>
       <Card style={{ gap: space(3) }}>
         <NumberField
-          label="Show verdict for"
-          help="It also disappears as soon as the offer card does."
+          label="Preview stays up for"
+          help="For previews only. A live verdict stays until you close it (✕ or swipe) or the next offer arrives."
           value={settings.overlay.seconds}
           suffix="sec"
           decimals={0}
           onCommit={(n) => void updateSettings((s) => ({ ...s, overlay: { ...s.overlay, seconds: n } }))}
         />
-        <Text style={type.bodyStrong}>Position</Text>
+        <Text style={type.bodyStrong}>Where it appears</Text>
         <Segmented
           options={[
             { value: 'card', label: 'On the offer' },
@@ -188,28 +191,28 @@ export function SettingsScreen() {
         />
         <Text style={type.small}>
           {settings.overlay.position === 'card'
-            ? 'Floats on top of the Uber/Lyft offer card, keeping the Accept button clear.'
+            ? 'On top of the Uber or Lyft offer, with the Accept button left clear.'
             : settings.overlay.position === 'top'
               ? 'Always at the top of the screen.'
               : 'Always in the middle of the screen.'}
         </Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2) }}>
           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: overlayAllowed ? colors.great : colors.ok }} />
-          <Text style={type.small}>Display over other apps: {overlayAllowed ? 'allowed' : 'not allowed'}</Text>
+          <Text style={type.small}>Display over other apps is {overlayAllowed ? 'on' : 'off'}</Text>
         </View>
         {!overlayAllowed ? (
-          <Button label="Open overlay setting" variant="secondary" onPress={() => void ScreenWatcher.openOverlaySettings()} />
+          <Button label="Turn on Display over other apps" variant="secondary" onPress={() => void ScreenWatcher.openOverlaySettings()} />
         ) : (
           <Button
-            label="Preview the overlay"
+            label="Show a sample verdict"
             variant="secondary"
             onPress={() => void showVerdictOverlay(evaluateCard(SAMPLE_CARDS[0].text), { top: 0.5, bottom: 0.95 })}
           />
         )}
-        <ListRow title="Try the grader" subtitle="Type in an offer or run a sample card" actionLabel="Open" onPress={() => nav.push({ name: 'grader' })} />
+        <ListRow title="Try the grader" subtitle="Type in an offer and see its verdict" actionLabel="Open" onPress={() => nav.push({ name: 'grader' })} />
       </Card>
 
-      <SectionLabel>Driver</SectionLabel>
+      <SectionLabel>About you</SectionLabel>
       <Card>
         <DriverIdField />
       </Card>
@@ -219,8 +222,8 @@ export function SettingsScreen() {
       <SectionLabel>Your data</SectionLabel>
       <Card style={{ gap: space(3) }}>
         <Text style={type.small}>
-          History is stored only on this phone. Rider names are never saved. No ads, no analytics. Screen images are
-          read and discarded instantly; only the card text is kept.
+          Everything stays on this phone. Rider names are never saved. No ads, no analytics. Screen images are read
+          and thrown away at once; only the offer text is kept.
         </Text>
         <Button
           label="Delete all history"
@@ -237,6 +240,16 @@ export function SettingsScreen() {
                   void refreshPendingCount();
                 },
               },
+            ])
+          }
+        />
+        <Button
+          label="Delete my car costs"
+          variant="danger"
+          onPress={() =>
+            Alert.alert('Delete your car costs?', 'Your daily log, expenses and receipt photos are erased. Offers go back to your fixed car cost.', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Delete', style: 'destructive', onPress: () => void eraseCostData() },
             ])
           }
         />
@@ -258,7 +271,7 @@ export function SettingsScreen() {
           }
         />
       </Card>
-      <Text style={[type.tiny, { textAlign: 'center', marginTop: space(6) }]}>RideOffer Copilot 1.0.0 (11) · Not affiliated with Uber or Lyft</Text>
+      <Text style={[type.tiny, { textAlign: 'center', marginTop: space(6) }]}>RideOffer Copilot 1.4.0 (14) · Not affiliated with Uber or Lyft</Text>
     </View>
   );
 }
@@ -296,12 +309,12 @@ function MarketProfileEditor({
           </Pressable>
         }
       >
-        {`Costs and verdicts · ${m.name}${isHome ? '' : ' (not home)'}`}
+        {`Car cost and targets · ${m.name}${isHome ? '' : ' (not home)'}`}
       </SectionLabel>
       <Card style={styles.group}>
         <NumberField
-          label={`Car cost per ${m.unit === 'km' ? 'km' : 'mile'}`}
-          help={`Fuel, maintenance, tires and wear for each ${m.unit === 'km' ? 'kilometre' : 'mile'} you drive.`}
+          label={`Fixed car cost per ${m.unit === 'km' ? 'km' : 'mile'}`}
+          help={`Gas, maintenance, tires and wear for each ${m.unit === 'km' ? 'kilometre' : 'mile'}.${isHome ? ' Used until you log your real costs in My car.' : ''}`}
           value={profile.costPerUnit}
           prefix={cur.prefix}
           suffix={per(`/${u}`)}
@@ -310,25 +323,46 @@ function MarketProfileEditor({
         />
         <View style={styles.tierHead}>
           <View style={[styles.tierDot, { backgroundColor: colors.great }]} />
-          <Text style={[type.bodyStrong, { color: colors.great }]}>GREAT needs both</Text>
+          <Text style={[type.bodyStrong, { color: colors.great }]}>Great: both of these</Text>
         </View>
         <NumberField label={`Net per ${u}, at least`} value={profile.greatMinNetPerUnit} prefix={cur.prefix} suffix={per(`/${u}`)} decimals={3} onCommit={(n) => set({ greatMinNetPerUnit: n })} />
         <NumberField label="Net per hour, at least" value={profile.greatMinNetPerHour} prefix={cur.prefix} suffix={per('/hr')} decimals={m.currency === 'KWD' || m.currency === 'JOD' ? 1 : 0} onCommit={(n) => set({ greatMinNetPerHour: n })} />
         <View style={styles.tierHead}>
           <View style={[styles.tierDot, { backgroundColor: colors.bad }]} />
-          <Text style={[type.bodyStrong, { color: colors.bad }]}>BAD if either is below</Text>
+          <Text style={[type.bodyStrong, { color: colors.bad }]}>Bad: either one below</Text>
         </View>
         <NumberField label={`Net per ${u} below`} value={profile.badBelowNetPerUnit} prefix={cur.prefix} suffix={per(`/${u}`)} decimals={3} onCommit={(n) => set({ badBelowNetPerUnit: n })} />
         <NumberField label="Net per hour below" value={profile.badBelowNetPerHour} prefix={cur.prefix} suffix={per('/hr')} decimals={m.currency === 'KWD' || m.currency === 'JOD' ? 1 : 0} onCommit={(n) => set({ badBelowNetPerHour: n })} last />
       </Card>
+      {isHome ? <LearnedRateNote code={code} /> : null}
       <Text style={[type.small, { marginTop: space(3), paddingHorizontal: space(1) }]}>
-        Everything in between is OK. Rates are net of car cost and use the total distance and time, pickup included.
+        Everything in between is OK. Net means after car cost, over the whole job: the drive to the pickup plus the trip.
         {code !== 'US' && !customized ? ' These start from the US defaults converted to this currency and unit; set them to what works where you drive.' : ''}
       </Text>
       {customized ? (
         <Button label={`Reset ${m.name} to defaults`} variant="ghost" size="sm" style={{ marginTop: space(2) }} onPress={() => void resetProfile(code)} />
       ) : null}
     </>
+  );
+}
+
+/** vc14: tells the driver when his real rate from My car is replacing the fixed cost above. */
+function LearnedRateNote({ code }: { code: MarketCode }) {
+  const nav = useNav();
+  const settings = useStore(settingsStore, (s) => s.settings);
+  const costs = useStore(costStore, (s) => s);
+  const basis = useMemo(() => learnedBasis(settings), [settings, costs]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (basis.source === 'default') return null;
+  return (
+    <View style={{ marginTop: space(3) }}>
+      <Notice
+        tone="good"
+        title={`Offers now use your real cost: ${rateText(basis, formatFor(code))}`}
+        body="Learned from your log and expenses in My car. The fixed cost above fills in anything you haven't logged."
+      >
+        <Button label="Open My car" variant="ghost" size="sm" onPress={() => nav.setTab('car')} style={{ alignSelf: 'flex-start', marginTop: space(2) }} />
+      </Notice>
+    </View>
   );
 }
 
@@ -377,7 +411,7 @@ function MarketPicker({
                     {customized[m.code] ? ' · your settings' : ''}
                   </Text>
                 </View>
-                {active ? <Text style={{ color: colors.accent, fontWeight: '900', fontSize: 18 }}>✓</Text> : null}
+                {active ? <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 18 }}>✓</Text> : null}
               </Pressable>
             );
           })}
@@ -390,7 +424,7 @@ function MarketPicker({
 
 const styles = StyleSheet.create({
   group: { paddingVertical: 0 },
-  link: { color: colors.accent, fontWeight: '800', fontSize: 13 },
+  link: { color: colors.accent, fontWeight: '600', fontSize: 13.5 },
   tierHead: { flexDirection: 'row', alignItems: 'center', gap: space(2), paddingTop: space(4), paddingBottom: space(1) },
   tierDot: { width: 8, height: 8, borderRadius: 4 },
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
@@ -457,8 +491,8 @@ function SyncSection() {
       <SectionLabel>Sync (optional)</SectionLabel>
       <Card>
         <ToggleRow
-          label="Send history to my server"
-          help="Off by default. While off, the app makes zero network connections."
+          label="Send my offer history to my server"
+          help="Off unless you turn it on. While off, the app makes no network connections at all. Car costs are never sent."
           value={sync.enabled}
           onChange={(v) => void save({ enabled: v })}
         />

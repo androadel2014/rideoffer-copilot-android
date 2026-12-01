@@ -1,0 +1,6 @@
+<!--
+  vc14 receipt photos. No permissions at all: images come from Android's system photo
+  picker (API 33+) or the document picker (API 29–32), which grant one-time access to the
+  single image the driver chooses. No camera, no storage permission.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" />

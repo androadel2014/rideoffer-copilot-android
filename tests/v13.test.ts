@@ -117,8 +117,10 @@ test('vc13 native: gross and net drawn side by side', () => {
   assert.match(ov, /p\["netNote"\]/);
 });
 
-test('vc13: versionCode 13', () => {
+// vc14: the version assertion moved to v14.test.ts (versionCode 14). This only checks the
+// code never goes backwards below the vc13 release.
+test('vc13: versionCode is at least 13', () => {
   const app = JSON.parse(readFileSync(path.resolve(__dirname, '../../app.json'), 'utf8'));
-  assert.equal(app.expo.android.versionCode, 13);
-  assert.match(readFileSync(path.resolve(__dirname, '../../plugins/withReleaseSigning.js'), 'utf8'), /\?: "13"/);
+  assert.ok(app.expo.android.versionCode >= 13);
+  assert.match(readFileSync(path.resolve(__dirname, '../../plugins/withReleaseSigning.js'), 'utf8'), /\?: "1[3-9]"/);
 });

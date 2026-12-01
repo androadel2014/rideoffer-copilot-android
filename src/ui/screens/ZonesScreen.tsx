@@ -39,8 +39,8 @@ export function ZonesScreen() {
     <Screen>
       <TopBar title="Zones" onBack={nav.pop} />
       <Text style={type.body}>
-        Dropoff text is matched against these words (whole words, any case). The longest match wins. A dead-zone
-        dropoff adds the return-trip penalty to the grade.
+        The dropoff on each offer is checked against these place names (whole words, any capitalisation; the longest
+        match wins). Ending in a dead zone counts the drive back as part of the ride.
       </Text>
 
       <SectionLabel>Add a zone</SectionLabel>
@@ -106,7 +106,7 @@ export function ZonesScreen() {
                 accessibilityLabel={`Change ${z.keyword} to ${CLASS_LABEL[NEXT[z.zoneClass]]}`}
                 style={({ pressed }) => [{ minHeight: 64, justifyContent: 'center', paddingHorizontal: space(3) }, pressed && { opacity: 0.6 }]}
               >
-                <Text style={{ color: colors.accent, fontWeight: '800', fontSize: 15 }}>Make {CLASS_LABEL[NEXT[z.zoneClass]]}</Text>
+                <Text style={{ color: colors.accent, fontWeight: '600', fontSize: 15 }}>Make {CLASS_LABEL[NEXT[z.zoneClass]]}</Text>
               </Pressable>
               <Pressable
                 onPress={() => void saveZones(zones.filter((x) => x.id !== z.id))}
@@ -114,7 +114,7 @@ export function ZonesScreen() {
                 accessibilityLabel={`Remove ${z.keyword}`}
                 style={({ pressed }) => [{ minHeight: 64, justifyContent: 'center', paddingHorizontal: space(4) }, pressed && { opacity: 0.6 }]}
               >
-                <Text style={{ color: colors.bad, fontWeight: '800', fontSize: 15 }}>Remove</Text>
+                <Text style={{ color: colors.bad, fontWeight: '600', fontSize: 15 }}>Remove</Text>
               </Pressable>
             </View>
           ))

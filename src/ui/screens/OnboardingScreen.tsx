@@ -21,7 +21,7 @@ const STEPS: Step[] = [
     title: 'Know if a ride is worth it, at a glance',
     body: [
       'RideOffer Copilot reads Uber and Lyft ride offers on your screen and grades each one in about a second.',
-      'A card floats right on top of the offer: what the ride really pays per hour and per mile (or km) after car costs, a GREAT, OK or BAD verdict, the total distance and the rider\'s rating. You never leave Uber or Lyft.',
+      'A small card appears right on top of the offer: what the ride really pays per hour and per mile after car costs, Great, OK or Bad, and the rider\'s rating. You never leave Uber or Lyft.',
     ],
     art: 'overlay',
   },
@@ -29,8 +29,8 @@ const STEPS: Step[] = [
     kicker: 'Permission 1 of 2',
     title: 'Display over other apps',
     body: [
-      'This lets the verdict appear on top of the Uber or Lyft offer card for a few seconds.',
-      'Your taps pass straight through it, so it never blocks the Accept button. You turn this on once in Android settings.',
+      'This lets the verdict appear on top of the Uber or Lyft offer.',
+      'Your taps go straight through it, so it never blocks Accept. It stays until you close it or the next offer arrives. You turn this on once.',
     ],
     art: 'layers',
   },
@@ -48,7 +48,8 @@ const STEPS: Step[] = [
     title: 'Your data stays on your phone',
     body: [
       'Rider names are never stored, only the star rating. Your offer history lives only on this phone. No ads, no analytics, no tracking.',
-      'Driving outside the US? Pick your market in Settings: currency, km or miles, and your own GREAT/BAD thresholds.',
+      'Log your miles and gas money in My car and the app learns what your car really costs per mile. Until then it uses a standard cost you can change.',
+      'Driving outside the US? Pick your country in Settings: currency, km or miles, and your own Great and Bad targets.',
       'Drive safely: the verdict is made for a quick glance. The decision is always yours.',
     ],
     art: 'shield',
@@ -67,10 +68,10 @@ export function OnboardingScreen() {
 
       <View style={{ flex: 1, justifyContent: 'center', paddingVertical: space(6) }}>
         <Art kind={step.art} />
-        <Text style={[type.label, { color: colors.accent, marginTop: space(8) }]}>{step.kicker}</Text>
-        <Text style={[type.h1, { marginTop: space(2), lineHeight: 36 }]}>{step.title}</Text>
+        <Text style={[type.label, { color: colors.textSecondary, marginTop: space(8) }]}>{step.kicker}</Text>
+        <Text style={[type.h1, { marginTop: space(2), lineHeight: 37 }]}>{step.title}</Text>
         {step.body.map((p, k) => (
-          <Text key={k} style={[type.body, { marginTop: space(3), fontSize: 17, lineHeight: 25 }]}>
+          <Text key={k} style={[type.body, { marginTop: space(3), fontSize: 16.5, lineHeight: 25 }]}>
             {p}
           </Text>
         ))}
@@ -80,7 +81,7 @@ export function OnboardingScreen() {
               <Notice tone="good" title="Display over other apps is on. You're set." />
             ) : (
               <Button
-                label="Open system setting"
+                label="Open Android settings"
                 sublabel="Turn on RideOffer Copilot, then press Back"
                 variant="secondary"
                 size="lg"

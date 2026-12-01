@@ -66,3 +66,28 @@ export function startOfToday(): number {
 }
 
 export const platformLabel = (p: string) => (p === 'uber' ? 'Uber' : p === 'lyft' ? 'Lyft' : 'Unknown app');
+
+/** Parses what a driver typed: "12.5", "12,5", Arabic-Indic digits. NaN when it is not a number. */
+export function parseLocaleNumber(text: string): number {
+  const t = text
+    .trim()
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[٫,]/g, '.')
+    .replace(/[^0-9.\-]/g, '');
+  return t === '' ? NaN : parseFloat(t);
+}
+
+/** YYYY-MM-DD (local) → timestamp at local midnight. */
+export function dayToTs(day: string): number {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1).getTime();
+}
+
+/** Moves a YYYY-MM-DD local date by n days. */
+export function shiftDay(day: string, n: number): string {
+  const t = new Date(dayToTs(day));
+  t.setDate(t.getDate() + n);
+  const mm = String(t.getMonth() + 1).padStart(2, '0');
+  const dd = String(t.getDate()).padStart(2, '0');
+  return `${t.getFullYear()}-${mm}-${dd}`;
+}

@@ -64,7 +64,7 @@ export function TopBar({ title, subtitle, onBack, right }: { title: string; subt
           </Pressable>
         ) : null}
         <View style={{ flex: 1 }}>
-          <Text style={[type.h2, { fontSize: 22 }]} numberOfLines={1}>
+          <Text style={type.h2} numberOfLines={1}>
             {title}
           </Text>
           {subtitle ? (
@@ -84,8 +84,8 @@ export function PageHeader({ kicker, title, right }: { kicker?: string; title: s
   return (
     <View style={styles.pageHeader}>
       <View style={{ flex: 1 }}>
-        {kicker ? <Text style={[type.label, { color: colors.accent }]}>{kicker}</Text> : null}
-        <Text style={[type.h1, { marginTop: kicker ? 4 : 0 }]}>{title}</Text>
+        {kicker ? <Text style={[type.label, { color: colors.textSecondary }]}>{kicker}</Text> : null}
+        <Text style={[type.h1, { marginTop: kicker ? 6 : 0 }]}>{title}</Text>
       </View>
       {right}
     </View>
@@ -147,8 +147,8 @@ export function Button({
   style?: StyleProp<ViewStyle>;
 }) {
   const v = VARIANTS[variant];
-  const h = size === 'hero' ? 104 : size === 'lg' ? 62 : size === 'sm' ? 44 : 54;
-  const fs = size === 'hero' ? 26 : size === 'lg' ? 18 : size === 'sm' ? 15 : 16.5;
+  const h = size === 'hero' ? 96 : size === 'lg' ? 58 : size === 'sm' ? 44 : 52;
+  const fs = size === 'hero' ? 24 : size === 'lg' ? 17 : size === 'sm' ? 14.5 : 16;
   return (
     <Pressable
       onPress={onPress}
@@ -171,7 +171,7 @@ export function Button({
       ) : (
         <>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2) }}>
-            {icon ? <Text style={{ color: v.fg, fontSize: fs * 0.8, fontWeight: '900' }}>{icon}</Text> : null}
+            {icon ? <Text style={{ color: v.fg, fontSize: fs * 0.72, fontWeight: '700' }}>{icon}</Text> : null}
             <Text style={[styles.btnLabel, { color: v.fg, fontSize: fs }]}>{label}</Text>
           </View>
           {sublabel ? <Text style={[styles.btnSub, { color: v.sub }]}>{sublabel}</Text> : null}
@@ -182,11 +182,11 @@ export function Button({
 }
 
 const VARIANTS: Record<Variant, { bg: string; pressed: string; fg: string; sub: string; border: string }> = {
-  primary: { bg: colors.accent, pressed: colors.accentPressed, fg: '#0A0E26', sub: 'rgba(10,14,38,0.72)', border: colors.accent },
-  success: { bg: colors.great, pressed: '#27B96B', fg: '#03170B', sub: 'rgba(3,23,11,0.72)', border: colors.great },
+  primary: { bg: colors.accent, pressed: colors.accentPressed, fg: colors.accentText, sub: 'rgba(7,18,43,0.68)', border: colors.accent },
+  success: { bg: colors.great, pressed: '#31BF7A', fg: '#03170B', sub: 'rgba(3,23,11,0.68)', border: colors.great },
   secondary: { bg: colors.surfaceHi, pressed: colors.surfacePressed, fg: colors.text, sub: colors.textSecondary, border: colors.borderHi },
   danger: { bg: colors.badSoft, pressed: 'rgba(255,92,108,0.2)', fg: colors.bad, sub: colors.bad, border: colors.badLine },
-  ghost: { bg: 'transparent', pressed: colors.surfacePressed, fg: colors.accent, sub: colors.textSecondary, border: 'transparent' },
+  ghost: { bg: 'transparent', pressed: colors.surfaceHi, fg: colors.accent, sub: colors.textSecondary, border: 'transparent' },
 };
 
 // ---------------------------------------------------------------------------------------
@@ -198,7 +198,7 @@ export function VerdictBadge({ verdict, size = 'md' }: { verdict: Verdict | null
   const fs = size === 'lg' ? 20 : size === 'sm' ? 11.5 : 13.5;
   return (
     <View style={[styles.badge, { backgroundColor: c.fg, paddingHorizontal: fs * 0.85, paddingVertical: fs * 0.32 }]}>
-      <Text style={{ color: '#0A0C10', fontWeight: '900', fontSize: fs, letterSpacing: 1.1 }}>{verdict ?? 'CHECK'}</Text>
+      <Text style={{ color: '#0A0C10', fontWeight: '800', fontSize: fs, letterSpacing: 0.9 }}>{verdict ?? 'CHECK'}</Text>
     </View>
   );
 }
@@ -206,7 +206,7 @@ export function VerdictBadge({ verdict, size = 'md' }: { verdict: Verdict | null
 export function Chip({ label, tone, icon, style }: { label: string; tone?: string; icon?: string; style?: StyleProp<ViewStyle> }) {
   return (
     <View style={[styles.chip, tone ? { borderColor: tone } : null, style]}>
-      {icon ? <Text style={{ color: tone ?? colors.textSecondary, fontSize: 12, fontWeight: '900' }}>{icon}</Text> : null}
+      {icon ? <Text style={{ color: tone ?? colors.textSecondary, fontSize: 12, fontWeight: '700' }}>{icon}</Text> : null}
       <Text style={[styles.chipText, tone ? { color: tone } : null]} numberOfLines={1}>
         {label}
       </Text>
@@ -241,14 +241,14 @@ export function RateHeadline({
     <View>
       <View style={{ flexDirection: 'row', gap: space(4) }}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={type.label}>Net / hour</Text>
+          <Text style={type.label}>Net per hour</Text>
           <Text style={[styles.headlineNum, { fontSize: size, color: c.fg }]} numberOfLines={1} adjustsFontSizeToFit>
             {formatPerHour(netPerHour, fmt)}
           </Text>
         </View>
         <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.borderHi, marginVertical: 4 }} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={type.label}>Net / {fmt.unit === 'km' ? 'km' : 'mile'}</Text>
+          <Text style={type.label}>Net per {fmt.unit === 'km' ? 'km' : 'mile'}</Text>
           <Text style={[styles.headlineNum, { fontSize: size, color: c.fg }]} numberOfLines={1} adjustsFontSizeToFit>
             {formatPerMile(netPerMile, fmt)}
           </Text>
@@ -263,6 +263,22 @@ export function RateHeadline({
         ) : null}
       </View>
       {detail ? <Text style={[type.small, { marginTop: space(2) }]}>{detail}</Text> : null}
+    </View>
+  );
+}
+
+/**
+ * vc14: which car-cost rate graded an offer. Green dot = the driver's real rate, blue =
+ * partly real, grey = the fixed default.
+ */
+export function RateBadge({ text, source }: { text: string; source: 'real' | 'partial' | 'default' }) {
+  const dot = source === 'real' ? colors.great : source === 'partial' ? colors.accent : colors.textTertiary;
+  return (
+    <View style={styles.rateBadge}>
+      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: dot }} />
+      <Text style={[type.tiny, { color: colors.textSecondary, flexShrink: 1 }]} numberOfLines={2}>
+        {text}
+      </Text>
     </View>
   );
 }
@@ -336,7 +352,7 @@ export function KeyValue({
           type.bodyStrong,
           { flexShrink: 1, textAlign: 'right' },
           mono && { fontVariant: ['tabular-nums'] },
-          strong && { fontSize: 17, fontWeight: '800' },
+          strong && { fontSize: 17, fontWeight: '700' },
           tone ? { color: tone } : null,
         ]}
         selectable
@@ -459,7 +475,7 @@ export function IconCircle({ glyph, tone = colors.accent, size = 44, filled }: {
         borderColor: tone,
       }}
     >
-      <Text style={{ color: filled ? '#0A0C10' : tone, fontSize: size * 0.42, fontWeight: '900' }}>{glyph}</Text>
+      <Text style={{ color: filled ? '#0A0C10' : tone, fontSize: size * 0.4, fontWeight: '700' }}>{glyph}</Text>
     </View>
   );
 }
@@ -758,23 +774,22 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.borderHi,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.surfaceHi,
   },
-  backChevron: { color: colors.text, fontSize: 30, fontWeight: '400', marginTop: -4, marginLeft: -2 },
-  pageHeader: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: space(5), marginTop: space(2) },
+  backChevron: { color: colors.text, fontSize: 28, fontWeight: '300', marginTop: -4, marginLeft: -2 },
+  pageHeader: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: space(6), marginTop: space(3) },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
+    borderTopColor: colors.highlight,
     padding: space(5),
   },
   sectionLabel: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: space(7),
+    marginTop: space(8),
     marginBottom: space(3),
     paddingHorizontal: space(1),
   },
@@ -786,8 +801,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: space(5),
     paddingVertical: space(3),
   },
-  btnLabel: { fontWeight: '800', letterSpacing: 0.1 },
-  btnSub: { fontSize: 13.5, fontWeight: '600', marginTop: 4 },
+  btnLabel: { fontWeight: '700', letterSpacing: 0 },
+  btnSub: { fontSize: 13, fontWeight: '500', marginTop: 4 },
   badge: { borderRadius: radius.pill, alignSelf: 'flex-start' },
   chip: {
     flexDirection: 'row',
@@ -795,14 +810,26 @@ const styles = StyleSheet.create({
     gap: 6,
     borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: colors.borderHi,
+    borderColor: colors.border,
     backgroundColor: colors.surfaceHi,
     paddingHorizontal: 10,
     paddingVertical: 5,
     alignSelf: 'flex-start',
   },
-  chipText: { color: colors.text, fontWeight: '700', fontSize: 13 },
+  chipText: { color: colors.text, fontWeight: '600', fontSize: 13 },
   stat: { flex: 1, gap: 4, minWidth: 0 },
+  rateBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    alignSelf: 'flex-start',
+    borderRadius: radius.sm,
+    backgroundColor: colors.surfaceHi,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
   tile: {
     flex: 1,
     minWidth: 0,
@@ -814,10 +841,10 @@ const styles = StyleSheet.create({
     paddingVertical: space(3),
     paddingHorizontal: space(3),
   },
-  tileValue: { color: colors.text, fontSize: 20, fontWeight: '800', letterSpacing: -0.4, fontVariant: ['tabular-nums'] },
-  headlineNum: { fontWeight: '900', letterSpacing: -1.4, fontVariant: ['tabular-nums'], marginTop: 2 },
+  tileValue: { color: colors.text, fontSize: 20, fontWeight: '700', letterSpacing: -0.4, fontVariant: ['tabular-nums'] },
+  headlineNum: { fontWeight: '700', letterSpacing: -1.3, fontVariant: ['tabular-nums'], marginTop: 4 },
   kv: { flexDirection: 'row', alignItems: 'center', paddingVertical: space(3), gap: space(3), minHeight: 48 },
-  kvBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderHi },
+  kvBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   distBar: { flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', gap: 3, backgroundColor: colors.bg },
   empty: { alignItems: 'center', paddingVertical: space(12), paddingHorizontal: space(4) },
   emptyIcon: { width: 84, height: 84, alignItems: 'center', justifyContent: 'center', marginBottom: space(5) },
@@ -830,7 +857,7 @@ const styles = StyleSheet.create({
     borderColor: colors.accentLine,
     backgroundColor: colors.accentSoft,
   },
-  emptyDot: { width: 18, height: 18, borderRadius: 9, backgroundColor: colors.accent },
+  emptyDot: { width: 16, height: 16, borderRadius: 8, backgroundColor: colors.accent },
   notice: { borderWidth: 1, borderRadius: radius.md, padding: space(4) },
   segment: {
     flexDirection: 'row',
@@ -842,10 +869,10 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   segmentItem: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, paddingHorizontal: 6 },
-  segmentActive: { backgroundColor: colors.raised, borderWidth: 1, borderColor: colors.borderHi },
-  segmentText: { color: colors.textTertiary, fontWeight: '800', fontSize: 14.5 },
+  segmentActive: { backgroundColor: colors.raised, borderWidth: 1, borderColor: colors.highlight },
+  segmentText: { color: colors.textTertiary, fontWeight: '600', fontSize: 14 },
   field: { flexDirection: 'row', alignItems: 'center', paddingVertical: space(3), minHeight: 64 },
-  fieldBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderHi },
+  fieldBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   numberBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -857,8 +884,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bgElevated,
     paddingHorizontal: space(3),
   },
-  numberInput: { flex: 1, color: colors.text, fontSize: 18, fontWeight: '800', textAlign: 'right', paddingVertical: 8 },
-  affix: { color: colors.textTertiary, fontSize: 15, fontWeight: '700', marginHorizontal: 2 },
+  numberInput: { flex: 1, color: colors.text, fontSize: 17, fontWeight: '700', textAlign: 'right', paddingVertical: 8, fontVariant: ['tabular-nums'] },
+  affix: { color: colors.textTertiary, fontSize: 14.5, fontWeight: '600', marginHorizontal: 2 },
   textInput: {
     marginTop: space(2),
     minHeight: 52,
@@ -867,12 +894,12 @@ const styles = StyleSheet.create({
     borderColor: colors.borderHi,
     backgroundColor: colors.bgElevated,
     color: colors.text,
-    fontSize: 17,
-    fontWeight: '600',
+    fontSize: 16,
+    fontWeight: '500',
     paddingHorizontal: space(4),
   },
   listRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: space(3), minHeight: 60, gap: space(3) },
-  rowAction: { color: colors.accent, fontWeight: '800', fontSize: 15 },
+  rowAction: { color: colors.accent, fontWeight: '600', fontSize: 15 },
   // Overlay mock
   phone: { alignSelf: 'center', borderWidth: 1.5, borderColor: colors.borderHi, backgroundColor: '#0B0E14', overflow: 'hidden' },
   mapArea: { ...StyleSheet.absoluteFillObject, margin: 12, backgroundColor: '#141A24', overflow: 'hidden' },

@@ -6,7 +6,7 @@ import { BackHandler } from 'react-native';
  * router keeps the build small and removes a whole class of native-module version issues.
  */
 
-export type Tab = 'watch' | 'history' | 'settings';
+export type Tab = 'watch' | 'history' | 'car' | 'settings';
 
 export type PermissionKind = 'capture_denied' | 'overlay_needed' | 'unsupported' | 'capture_error';
 

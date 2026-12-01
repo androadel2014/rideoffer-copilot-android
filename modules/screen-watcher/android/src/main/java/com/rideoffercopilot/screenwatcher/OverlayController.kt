@@ -125,15 +125,40 @@ internal object OverlayController {
       )
       root.addView(headline)
       // vc13: what "net" means, in one short line.
+      // vc14: replaced by this request's cost breakdown when JS sends one
+      // ("gas ≈ $3.12 · wear & expenses ≈ $5.40 · total cost $8.52"), plus a small badge
+      // saying which car-cost rate was used (the driver's real rate, or the default).
       val netNote = (p["netNote"] as? String) ?: ""
-      if (netNote.isNotBlank()) {
+      val costLine = (p["costLine"] as? String) ?: ""
+      val noteText = if (costLine.isNotBlank()) costLine else netNote
+      if (noteText.isNotBlank()) {
         root.addView(TextView(ctx).apply {
-          text = netNote
+          text = noteText
           setTextColor(fg)
-          alpha = 0.8f
-          setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+          alpha = 0.86f
+          setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+          typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+          maxLines = 2
+          setPadding(0, dp(6), 0, 0)
+        })
+      }
+      val rateBadge = (p["rateBadge"] as? String) ?: ""
+      if (rateBadge.isNotBlank()) {
+        root.addView(TextView(ctx).apply {
+          text = rateBadge
+          setTextColor(fg)
+          setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+          typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+          includeFontPadding = false
           maxLines = 1
-          setPadding(0, dp(4), 0, 0)
+          ellipsize = android.text.TextUtils.TruncateAt.END
+          setPadding(dp(8), dp(4), dp(8), dp(4))
+          background = GradientDrawable().apply {
+            cornerRadius = dp(8).toFloat()
+            setColor(Color.argb(46, Color.red(fg), Color.green(fg), Color.blue(fg)))
+          }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+          topMargin = dp(6)
         })
       }
 
@@ -229,8 +254,8 @@ internal object OverlayController {
         val h = ctx.resources.displayMetrics.heightPixels
         Rect(0, h / 2 - dp(200), screenW, h / 2 + dp(200))
       } else {
-        // vc13: taller than vc12 (gross figures + net note).
-        Rect(0, dp(40), screenW, dp(56) + dp(320))
+        // vc13: taller than vc12 (gross figures + net note). vc14: + cost line and rate badge.
+        Rect(0, dp(40), screenW, dp(56) + dp(372))
       }
 
       root.alpha = 0f

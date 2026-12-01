@@ -2,6 +2,7 @@ import * as SQLite from 'expo-sqlite';
 import { DEFAULT_ZONES } from '../config/defaults';
 import type { OfferRecord, SessionRow, WaitRow } from '../engine/records';
 import type { Zone, ZoneClass } from '../engine/types';
+import type { DailyLogEntry, ExpenseCategory, ExpenseEntry, TimeUnit } from '../engine/costEngine';
 
 /**
  * Local SQLite store. Everything the app knows lives here, on the phone.
@@ -67,6 +68,32 @@ const MIGRATIONS: string[] = [
   ALTER TABLE offers ADD COLUMN market TEXT;
   UPDATE offers SET total_mi = COALESCE(pickup_mi, 0) + trip_mi WHERE trip_mi IS NOT NULL;
   UPDATE offers SET total_min = COALESCE(pickup_min, 0) + trip_min WHERE trip_min IS NOT NULL;
+  `,
+  // v3 (app vc14): Real Cost Engine. Daily log + expenses book. Local only: never synced or exported.
+  `
+  CREATE TABLE IF NOT EXISTS cost_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    day TEXT NOT NULL,
+    miles REAL NOT NULL,
+    gas REAL NOT NULL DEFAULT 0,
+    gallons REAL,
+    price_per_gallon REAL,
+    trips INTEGER,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_cost_log_day ON cost_log(day);
+  CREATE TABLE IF NOT EXISTS cost_expenses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL,
+    amount REAL NOT NULL,
+    every_miles REAL,
+    every_n REAL,
+    every_unit TEXT,
+    paid_on TEXT,
+    receipt_uri TEXT,
+    created_at INTEGER NOT NULL
+  );
   `,
 ];
 
@@ -385,5 +412,117 @@ export async function clearHistory(): Promise<void> {
     await db.runAsync('DELETE FROM offers');
     await db.runAsync('DELETE FROM waits');
     await db.runAsync('DELETE FROM sessions WHERE ended_at IS NOT NULL');
+  });
+}
+
+// ---------------------------------------------------------------------------------------
+// vc14 Real Cost Engine: daily log + expenses book (local only)
+// ---------------------------------------------------------------------------------------
+
+const numOrNull = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+function mapLog(r: Record<string, any>): DailyLogEntry {
+  return {
+    id: r.id,
+    day: String(r.day),
+    miles: Number(r.miles),
+    gas: Number(r.gas ?? 0),
+    gallons: numOrNull(r.gallons),
+    pricePerGallon: numOrNull(r.price_per_gallon),
+    trips: numOrNull(r.trips),
+  };
+}
+
+export async function listCostLogs(): Promise<DailyLogEntry[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<Record<string, any>>('SELECT * FROM cost_log ORDER BY day DESC, id DESC');
+  return rows.map(mapLog);
+}
+
+export async function insertCostLog(e: Omit<DailyLogEntry, 'id'>): Promise<number> {
+  const db = await getDb();
+  const r = await db.runAsync(
+    'INSERT INTO cost_log (day, miles, gas, gallons, price_per_gallon, trips, created_at) VALUES (?,?,?,?,?,?,?)',
+    [e.day, e.miles, e.gas, e.gallons ?? null, e.pricePerGallon ?? null, e.trips ?? null, Date.now()]
+  );
+  return Number(r.lastInsertRowId);
+}
+
+export async function updateCostLog(e: DailyLogEntry): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('UPDATE cost_log SET day = ?, miles = ?, gas = ?, gallons = ?, price_per_gallon = ?, trips = ? WHERE id = ?', [
+    e.day, e.miles, e.gas, e.gallons ?? null, e.pricePerGallon ?? null, e.trips ?? null, e.id,
+  ]);
+}
+
+export async function deleteCostLog(id: number): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('DELETE FROM cost_log WHERE id = ?', [id]);
+}
+
+const CATEGORIES: ExpenseCategory[] = ['oil', 'tires', 'brakes', 'insurance', 'registration', 'other'];
+const UNITS: TimeUnit[] = ['day', 'week', 'month', 'year'];
+
+function mapExpense(r: Record<string, any>): ExpenseEntry {
+  const unit = UNITS.includes(r.every_unit) ? (r.every_unit as TimeUnit) : 'month';
+  return {
+    id: r.id,
+    name: String(r.name ?? ''),
+    category: CATEGORIES.includes(r.category) ? r.category : 'other',
+    amount: Number(r.amount),
+    recurrence:
+      r.every_miles != null
+        ? { kind: 'miles', everyMiles: Number(r.every_miles) }
+        : { kind: 'time', every: Number(r.every_n ?? 1), unit },
+    paidOn: r.paid_on ?? null,
+    receiptUri: r.receipt_uri ?? null,
+  };
+}
+
+export async function listExpenses(): Promise<ExpenseEntry[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<Record<string, any>>('SELECT * FROM cost_expenses ORDER BY id ASC');
+  return rows.map(mapExpense);
+}
+
+function expenseArgs(e: Omit<ExpenseEntry, 'id'>) {
+  const r = e.recurrence;
+  return [
+    e.name, e.category, e.amount,
+    r.kind === 'miles' ? r.everyMiles : null,
+    r.kind === 'time' ? r.every : null,
+    r.kind === 'time' ? r.unit : null,
+    e.paidOn ?? null, e.receiptUri ?? null,
+  ];
+}
+
+export async function insertExpense(e: Omit<ExpenseEntry, 'id'>): Promise<number> {
+  const db = await getDb();
+  const r = await db.runAsync(
+    'INSERT INTO cost_expenses (name, category, amount, every_miles, every_n, every_unit, paid_on, receipt_uri, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+    [...expenseArgs(e), Date.now()]
+  );
+  return Number(r.lastInsertRowId);
+}
+
+export async function updateExpense(e: ExpenseEntry): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(
+    'UPDATE cost_expenses SET name = ?, category = ?, amount = ?, every_miles = ?, every_n = ?, every_unit = ?, paid_on = ?, receipt_uri = ? WHERE id = ?',
+    [...expenseArgs(e), e.id]
+  );
+}
+
+export async function deleteExpense(id: number): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('DELETE FROM cost_expenses WHERE id = ?', [id]);
+}
+
+/** Erases the daily log and the expenses book (offers, waits and settings are kept). */
+export async function clearCostData(): Promise<void> {
+  const db = await getDb();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM cost_log');
+    await db.runAsync('DELETE FROM cost_expenses');
   });
 }

@@ -52,12 +52,12 @@ export function PermissionScreen({ kind, reason }: { kind: PermissionKind; reaso
         <TopBar title="Start Watching" subtitle={overlayAllowed ? 'Step 1 of 2 · done' : 'Step 1 of 2'} onBack={nav.pop} />
         <StepDots count={2} index={overlayAllowed ? 1 : 0} />
 
-        <Text style={[type.label, { color: colors.accent, marginTop: space(6) }]}>Permission · Display over other apps</Text>
+        <Text style={[type.label, { color: colors.textSecondary, marginTop: space(6) }]}>One permission: Display over other apps</Text>
         <Text style={[type.h1, { marginTop: space(2) }]}>Show the verdict on top of Uber and Lyft</Text>
         <Text style={[type.body, { marginTop: space(3), fontSize: 17, lineHeight: 25 }]}>
-          When a ride offer pops up, RideOffer Copilot puts a small card with GREAT, OK or BAD and what the ride really
-          pays per hour and per mile right on top of the offer. Android only allows that with the "Display over other
-          apps" permission.
+          When a ride offer comes in, RideOffer Copilot puts a small card right on top of it: what the ride really pays
+          per hour and per mile after car costs, and Great, OK or Bad. Android only allows that with "Display over
+          other apps".
         </Text>
 
         {overlayAllowed ? (
@@ -75,13 +75,13 @@ export function PermissionScreen({ kind, reason }: { kind: PermissionKind; reaso
               <Bullet n={3} text="Press Back to return here. This screen updates by itself." />
             </Card>
             <Button
-              label="Open system setting"
-              sublabel={'Android › Display over other apps'}
+              label="Open Android settings"
+              sublabel={'Display over other apps'}
               size="lg"
               onPress={() => void ScreenWatcher.openOverlaySettings()}
             />
             <Button
-              label="Watch without the overlay"
+              label="Watch without it"
               sublabel="Offers are still graded and saved to History"
               variant="secondary"
               loading={status === 'requesting'}
@@ -96,7 +96,7 @@ export function PermissionScreen({ kind, reason }: { kind: PermissionKind; reaso
 
         <Card style={{ marginTop: space(4), gap: space(4) }}>
           <PlainPoint glyph="↗" title="It never blocks your taps" body="Touches pass straight through to the driver app, so Accept always works." />
-          <PlainPoint glyph="⏱" title="It goes away by itself" body="It shows for a few seconds, and disappears as soon as the offer card does." />
+          <PlainPoint glyph="✕" title="You decide when it goes" body="It stays on the offer until you tap ✕ or swipe it away. The next offer replaces it." />
           <PlainPoint glyph="✓" title="You turn it on once" body="Android remembers it. You can switch it off any time in Android settings." />
         </Card>
 
@@ -173,7 +173,7 @@ function Bullet({ n, text }: { n: number; text: string }) {
   return (
     <View style={{ flexDirection: 'row', gap: space(3), alignItems: 'flex-start' }}>
       <View style={styles.bulletNum}>
-        <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '900' }}>{n}</Text>
+        <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '700' }}>{n}</Text>
       </View>
       <Text style={[type.body, { flex: 1, color: colors.text }]}>{text}</Text>
     </View>

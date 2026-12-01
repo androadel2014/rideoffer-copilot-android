@@ -6,11 +6,13 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { configureSync } from './sync/syncService';
 import { useStore } from './state/createStore';
 import { appStore } from './state/appStore';
+import { loadCosts } from './state/costStore';
 import { loadSettings, settingsStore } from './state/settingsStore';
 import { initWatchController } from './state/watchController';
 import { Screen } from './ui/components';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { NavigationProvider, useNav } from './ui/navigation';
+import { CarScreen } from './ui/screens/CarScreen';
 import { GraderScreen } from './ui/screens/GraderScreen';
 import { HistoryScreen } from './ui/screens/HistoryScreen';
 import { OfferDetailScreen } from './ui/screens/OfferDetailScreen';
@@ -33,6 +35,11 @@ export default function App() {
         await loadSettings();
       } catch {
         /* defaults stay in place */
+      }
+      try {
+        await loadCosts(); // vc14: nothing logged → the fixed default rate, as before
+      } catch {
+        /* empty cost book */
       }
       initWatchController();
       configureSync(); // no-op (no timers, no requests) while sync is off
@@ -74,7 +81,15 @@ function Root() {
       return (
         <View style={{ flex: 1 }}>
           <Screen padBottom={0}>
-            {nav.tab === 'watch' ? <WatchScreen /> : nav.tab === 'history' ? <HistoryScreen /> : <SettingsScreen />}
+            {nav.tab === 'watch' ? (
+              <WatchScreen />
+            ) : nav.tab === 'history' ? (
+              <HistoryScreen />
+            ) : nav.tab === 'car' ? (
+              <CarScreen />
+            ) : (
+              <SettingsScreen />
+            )}
           </Screen>
           <TabBar />
         </View>

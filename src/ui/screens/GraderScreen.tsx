@@ -6,9 +6,11 @@ import { CURRENCIES, fromUnit, getMarket, toUnit, type MoneyFormat } from '../..
 import type { GradeResult, ParsedOffer } from '../../engine/types';
 import { useStore } from '../../state/createStore';
 import { appStore } from '../../state/appStore';
+import { costStore, learnedBasis } from '../../state/costStore';
 import { settingsStore } from '../../state/settingsStore';
 import { evaluateCard, showVerdictOverlay, type Evaluation } from '../../state/watchController';
-import { Button, Card, Chip, KeyValue, Notice, NumberField, RateHeadline, Screen, SectionLabel, TextField, TopBar } from '../components';
+import { costCardFields } from '../../state/costCard';
+import { Button, Card, Chip, KeyValue, Notice, NumberField, RateBadge, RateHeadline, Screen, SectionLabel, TextField, TopBar } from '../components';
 import { fmtMi, fmtMin, fmtMoney, fmtRating } from '../format';
 import { useNav } from '../navigation';
 import { colors, space, type } from '../theme';
@@ -53,7 +55,12 @@ export function GraderScreen() {
   const sym = CURRENCIES[home.currency].symbol.trim();
   const suffixCur = !!CURRENCIES[home.currency].suffix;
   // Typed-in offers are in the home market's currency.
-  const typed = useMemo(() => gradeParsed({ ...p, currency: home.currency }, settings, zones), [p, settings, zones, home.currency]);
+  const costs = useStore(costStore, (s) => s);
+  const typed = useMemo(
+    () => gradeParsed({ ...p, currency: home.currency }, settings, zones, learnedBasis(settings)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [p, settings, zones, home.currency, costs]
+  );
   const set = (patch: Partial<ParsedOffer>) => setP((x) => ({ ...x, ...patch }));
   const dist = (mi: number | null) => (mi == null ? 0 : toUnit(mi, unit));
 
@@ -65,10 +72,10 @@ export function GraderScreen() {
   return (
     <Screen>
       <TopBar title="Try the grader" subtitle={`${home.name} · ${home.currency} · ${unit}`} onBack={nav.pop} />
-      <Text style={type.body}>Type in an offer to see how your settings grade it. Nothing here is saved to History.</Text>
+      <Text style={type.body}>Type in an offer to see what your settings make of it. Nothing here is saved to History.</Text>
 
-      <ResultCard grade={typed.grade} fmt={typed.fmt} />
-      <Button label="Show this on the overlay" variant="secondary" onPress={() => void preview(typed)} style={{ marginTop: space(3) }} />
+      <ResultCard ev={typed} />
+      <Button label="Show this verdict on top of the screen" variant="secondary" onPress={() => void preview(typed)} style={{ marginTop: space(3) }} />
       {overlayMsg ? <Text style={[type.small, { marginTop: space(2) }]}>{overlayMsg}</Text> : null}
 
       <SectionLabel>Offer</SectionLabel>
@@ -92,9 +99,9 @@ export function GraderScreen() {
         </View>
       </Card>
 
-      <SectionLabel>Run a sample offer card</SectionLabel>
+      <SectionLabel>Try a sample offer</SectionLabel>
       <Text style={[type.small, { marginBottom: space(3) }]}>
-        Feeds sample card text through the same reader and grader used for live offers, including currency and unit detection.
+        Runs sample offer text through exactly the same reader and grader as live offers.
       </Text>
       <View style={{ gap: space(3) }}>
         {SAMPLE_CARDS.map((c) => (
@@ -112,12 +119,12 @@ export function GraderScreen() {
       </View>
       {!overlayAllowed ? (
         <View style={{ marginTop: space(3) }}>
-          <Notice tone="warn" title="Overlay is off" body="Results show here, but nothing can pop up on top until you allow the overlay." />
+          <Notice tone="warn" title="Display over other apps is off" body="Results show here, but nothing can appear on top of other apps until you turn it on." />
         </View>
       ) : null}
       {sample ? (
         <>
-          <ResultCard grade={sample.grade} fmt={sample.fmt} />
+          <ResultCard ev={sample} />
           <Card style={{ marginTop: space(3), paddingVertical: 0 }}>
             <Text style={[type.label, { paddingTop: space(4) }]}>What was read</Text>
             <KeyValue k="Currency / unit" v={`${sample.parsed.currency ?? '—'} · ${sample.parsed.distanceUnit ?? '—'} → ${getMarket(sample.market).name}`} />
@@ -128,7 +135,7 @@ export function GraderScreen() {
             <KeyValue k="Total" v={`${fmtMin(sample.grade.totalMin)} · ${fmtMi(sample.grade.totalMi, sample.fmt)}`} />
             <KeyValue k="Rider rating" v={sample.parsed.riderRating != null ? `★ ${fmtRating(sample.parsed.riderRating, sample.fmt)}` : 'Not shown'} />
             <KeyValue k="Dropoff" v={sample.parsed.dropoffArea ?? 'Not read'} />
-            <KeyValue k="Read path" v={sample.parsed.readPath} />
+            <KeyValue k="How it was read" v={sample.parsed.readPath === 'primary' ? 'Section by section' : 'Whole offer at once'} />
             <KeyValue k="Confidence" v={`${Math.round(sample.parsed.confidence * 100)}%`} last />
           </Card>
         </>
@@ -137,7 +144,10 @@ export function GraderScreen() {
   );
 }
 
-function ResultCard({ grade, fmt }: { grade: GradeResult; fmt: MoneyFormat }) {
+function ResultCard({ ev }: { ev: Evaluation }) {
+  const { grade, fmt } = ev;
+  // vc14: this offer's cost split and which car-cost rate graded it.
+  const cc = costCardFields(grade, ev.cost, fmt);
   return (
     <Card tone={grade.verdict ?? 'CHECK'} style={{ marginTop: space(5) }}>
       <RateHeadline verdict={grade.verdict} netPerHour={grade.netPerHour} netPerMile={grade.netPerMile} reason={grade.reason} fmt={fmt} />
@@ -152,9 +162,13 @@ function ResultCard({ grade, fmt }: { grade: GradeResult; fmt: MoneyFormat }) {
         <Text style={[type.tiny, { marginTop: space(3), color: colors.textSecondary }]}>
           {fmtMoney(grade.total, fmt)} − {fmtMoney(grade.cost, fmt)} car cost = {fmtMoney(grade.net, fmt)} net over{' '}
           {fmtMi(grade.effMi, fmt)} and {fmtMin(grade.effMin)}
-          {grade.penaltyApplied ? ' (incl. dead-zone return)' : ' (total: pickup + trip)'}
+          {grade.penaltyApplied ? ' (with the drive back from a dead zone)' : ' (pickup + trip)'}
         </Text>
       ) : null}
+      {cc.costLine ? <Text style={[type.tiny, { marginTop: space(2), color: colors.textSecondary }]}>This ride's cost: {cc.costLine}</Text> : null}
+      <View style={{ marginTop: space(3) }}>
+        <RateBadge text={cc.rateBadge} source={cc.rateSource} />
+      </View>
     </Card>
   );
 }

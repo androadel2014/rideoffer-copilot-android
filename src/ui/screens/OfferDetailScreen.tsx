@@ -109,9 +109,9 @@ export function OfferDetailScreen({ id }: { id: number }) {
 
       {/* At a glance */}
       <View style={styles.tiles}>
-        <MetricTile label="Pay" value={fmtMoney(o.total ?? o.fare, f)} sub={hasBonus ? `incl. ${fmtMoney(o.surge, f)} bonus` : 'Fare shown'} emphasis />
-        <MetricTile label="Distance" value={fmtMi(totalMi, f)} sub="Incl. pickup" emphasis />
-        <MetricTile label="Time" value={fmtMin(totalMin)} sub="Incl. pickup" emphasis />
+        <MetricTile label="Pay" value={fmtMoney(o.total ?? o.fare, f)} sub={hasBonus ? `Includes ${fmtMoney(o.surge, f)} bonus` : 'Fare shown'} emphasis />
+        <MetricTile label="Distance" value={fmtMi(totalMi, f)} sub="With pickup" emphasis />
+        <MetricTile label="Time" value={fmtMin(totalMin)} sub="With pickup" emphasis />
       </View>
 
       <SectionLabel>Pay</SectionLabel>
@@ -136,7 +136,7 @@ export function OfferDetailScreen({ id }: { id: number }) {
         </View>
         <LegRow label="Pickup" sub="Driving to the rider (unpaid)" dist={fmtMi(o.pickupMi, f)} time={fmtMin(o.pickupMin)} color={colors.accent} />
         <LegRow label="Trip" sub="Rider on board" dist={fmtMi(o.tripMi, f)} time={fmtMin(o.tripMin)} color={colors.great} />
-        <LegRow label="Total" sub="Every rate uses this" dist={fmtMi(totalMi, f)} time={fmtMin(totalMin)} strong last={returnMi == null} />
+        <LegRow label="Total" sub="All the numbers use this" dist={fmtMi(totalMi, f)} time={fmtMin(totalMin)} strong last={returnMi == null} />
         {returnMi != null ? (
           <>
             <LegRow label="Dead-zone return" sub="Drive back, added by your zone settings" dist={`+${fmtMi(returnMi, f)}`} time={`+${fmtMin(returnMin)}`} color={colors.dead} />
@@ -154,20 +154,20 @@ export function OfferDetailScreen({ id }: { id: number }) {
         <Text style={[type.tiny, { paddingBottom: space(4) }]}>Rider names are never read into History, exports or sync.</Text>
       </Card>
 
-      <SectionLabel>How the rates were worked out</SectionLabel>
+      <SectionLabel>How these numbers were worked out</SectionLabel>
       <Card style={styles.group}>
         <KeyValue k="Total pay" v={fmtMoney(o.total, f)} mono />
         <KeyValue
-          k="Vehicle cost"
-          sub={costPerMile != null && o.effMi != null ? `${fmtMi(o.effMi, f)} × ${formatPerDistance(costPerMile, f)}` : undefined}
+          k="Car cost"
+          sub={costPerMile != null && o.effMi != null ? `${fmtMi(o.effMi, f)} × ${formatPerDistance(costPerMile, f)} (the rate in use when this offer came in)` : undefined}
           v={o.cost != null ? `−${fmtMoney(o.cost, f)}` : '—'}
           mono
         />
-        <KeyValue k="Net" v={fmtMoney(o.net, f)} mono strong />
+        <KeyValue k="Net (what you keep)" v={fmtMoney(o.net, f)} mono strong />
         <KeyValue k="Net per hour" v={fmtPerHour(o.netPerHour, f)} mono />
         <KeyValue k={`Net per ${unitWord}`} v={fmtPerMile(o.netPerMile, f)} mono />
-        <KeyValue k="Gross per hour" v={fmtPerHour(o.grossPerHour, f)} mono />
-        <KeyValue k={`Gross per ${unitWord}`} v={fmtPerMile(o.grossPerMile, f)} mono last />
+        <KeyValue k="Gross per hour (before car cost)" v={fmtPerHour(o.grossPerHour, f)} mono />
+        <KeyValue k={`Gross per ${unitWord} (before car cost)`} v={fmtPerMile(o.grossPerMile, f)} mono last />
       </Card>
 
       <SectionLabel>Ride</SectionLabel>
@@ -178,7 +178,7 @@ export function OfferDetailScreen({ id }: { id: number }) {
         <KeyValue k="Market" sub={`${f.currency} · ${f.unit === 'km' ? 'kilometres' : 'miles'}`} v={o.market ? getMarket(o.market).name : 'United States'} last />
       </Card>
 
-      <SectionLabel>Places (as shown on the card)</SectionLabel>
+      <SectionLabel>Places (as shown on the offer)</SectionLabel>
       <Card style={styles.group}>
         <KeyValue k="Pickup area" v={o.pickupArea ?? 'Not read'} />
         <KeyValue k="Dropoff area" v={o.dropoffArea ?? 'Not read'} />
@@ -191,18 +191,18 @@ export function OfferDetailScreen({ id }: { id: number }) {
         </View>
       </Card>
 
-      <SectionLabel>Read quality</SectionLabel>
+      <SectionLabel>How well the offer was read</SectionLabel>
       <Card style={styles.group}>
         <KeyValue k="Confidence" v={`${Math.round(o.confidence * 100)}%`} />
         <KeyValue
           k="How it was read"
-          v={o.readPath === 'primary' ? 'Card regions' : 'Whole-card scan'}
+          v={o.readPath === 'primary' ? 'Section by section' : 'Whole offer at once'}
           last={!o.fallbackFields.length}
         />
         {o.fallbackFields.length ? (
-          <KeyValue k="Read by whole-card scan" v={o.fallbackFields.map((x) => FIELD_LABELS[x] ?? x).join(', ')} last />
+          <KeyValue k="Read from the whole offer" v={o.fallbackFields.map((x) => FIELD_LABELS[x] ?? x).join(', ')} last />
         ) : null}
-        <Text style={[type.label, { marginTop: space(3), marginBottom: space(2) }]}>Text read from the card</Text>
+        <Text style={[type.label, { marginTop: space(3), marginBottom: space(2) }]}>Text read from the offer</Text>
         <View style={styles.raw}>
           <Text selectable style={type.mono}>
             {o.rawText || '(empty)'}

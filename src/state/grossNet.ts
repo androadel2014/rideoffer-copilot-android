@@ -1,5 +1,5 @@
 import { formatPerHour, formatPerMile, money } from '../engine/grading';
-import { US_FORMAT, type MoneyFormat } from '../engine/market';
+import { ratePerUnit, US_FORMAT, type MoneyFormat } from '../engine/market';
 import type { GradeResult } from '../engine/types';
 
 /**
@@ -26,6 +26,7 @@ export function grossNetFields(grade: GradeResult, costPerMile: number, fmt: Mon
     grossMile: gradable ? formatPerMile(grade.grossPerMile, fmt) : '—',
     grossHourLabel: 'GROSS / HOUR',
     grossMileLabel: unit === 'km' ? 'GROSS / KM' : 'GROSS / MILE',
-    netNote: `Net = after ${money(costPerMile, fmt)}/${unit} car cost`,
+    // vc14: the rate actually used (real or default), shown per km in km markets.
+    netNote: `Net = after ${money(ratePerUnit(costPerMile, fmt.unit), fmt)}/${unit} car cost`,
   };
 }

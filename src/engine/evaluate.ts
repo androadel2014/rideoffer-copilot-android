@@ -1,6 +1,7 @@
 import type { AppSettings } from '../config/defaults';
 import { gradingFor } from '../config/validate';
 import { parseCard } from '../ocr/parser';
+import { defaultBasis, type CostBasis } from './costEngine';
 import { gradeOffer } from './grading';
 import { dollarCurrencyFor, formatFor, resolveMarket, type MarketCode, type MoneyFormat } from './market';
 import type { OfferRecord } from './records';
@@ -17,22 +18,35 @@ export interface Evaluation {
   market: MarketCode;
   /** How to show this offer's money and distances. */
   fmt: MoneyFormat;
+  /** vc14: the car cost per mile this offer was graded with, and where it came from. */
+  cost: CostBasis;
 }
 
-export function evaluateInput(input: CardInput, settings: AppSettings, zones: Zone[]): Evaluation {
+/**
+ * `learned` (vc14) is the driver's real cost basis for his HOME market, from the Real
+ * Cost Engine. It replaces the fixed car-cost setting only when it holds logged data
+ * (source "real" or "partial") and the offer is graded in the home market (the log is in
+ * the home currency). Otherwise the fixed setting is used exactly as in vc13.
+ */
+export function evaluateInput(input: CardInput, settings: AppSettings, zones: Zone[], learned?: CostBasis | null): Evaluation {
   const parsed = parseCard(input, {
     safeWords: zones.map((z) => z.keyword),
     dollarCurrency: dollarCurrencyFor(settings.market.home),
   });
-  return gradeParsed(parsed, settings, zones);
+  return gradeParsed(parsed, settings, zones, learned);
 }
 
 /** Grades an already-parsed (or hand-entered) offer with the right market's settings. */
-export function gradeParsed(parsed: ParsedOffer, settings: AppSettings, zones: Zone[]): Evaluation {
+export function gradeParsed(parsed: ParsedOffer, settings: AppSettings, zones: Zone[], learned?: CostBasis | null): Evaluation {
   const market = resolveMarket(settings.market, parsed.currency);
   const fmt = formatFor(market);
-  const grade = gradeOffer(parsed, gradingFor(settings, market), zones, fmt);
-  return { parsed, grade, market, fmt };
+  const base = gradingFor(settings, market);
+  const useLearned = learned != null && learned.source !== 'default' && market === settings.market.home;
+  const cost = useLearned ? learned : defaultBasis(base.costPerMile);
+  // NET = gross − miles × rate. Only the rate changes; thresholds and the engine do not.
+  const grading = useLearned ? { ...base, costPerMile: cost.perMile } : base;
+  const grade = gradeOffer(parsed, grading, zones, fmt);
+  return { parsed, grade, market, fmt, cost };
 }
 
 /** The row saved to History. Rider rating is kept; a rider's name has no field to go in. */

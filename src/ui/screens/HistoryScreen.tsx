@@ -84,7 +84,7 @@ export function HistoryScreen() {
 
   return (
     <View>
-      <PageHeader kicker="Every offer, graded" title="History" />
+      <PageHeader kicker="Every offer you got, graded" title="History" />
       <Segmented
         options={[
           { value: 'today', label: 'Today' },
@@ -98,7 +98,7 @@ export function HistoryScreen() {
       {empty ? (
         <EmptyState
           title={range === 'session' ? 'No session yet' : range === 'today' ? 'No offers today' : 'No history yet'}
-          body="Every offer you receive while watching is saved here automatically with its verdict, rates and the text that was read. Wait times between offers are logged too."
+          body="While you're watching, every offer is saved here with its verdict, what it paid and the text that was read. The wait between offers is saved too."
         />
       ) : (
         <>
@@ -111,13 +111,13 @@ export function HistoryScreen() {
             </View>
             <View style={styles.hr} />
             <View style={{ flexDirection: 'row', gap: space(3) }}>
-              <Stat label="Avg net/hr" value={fmtPerHour(totals.avgNetPerHour, hf)} />
-              <Stat label={`Avg net/${hf.unit}`} value={fmtPerMile(totals.avgNetPerMile, hf)} />
+              <Stat label="Average net per hour" value={fmtPerHour(totals.avgNetPerHour, hf)} />
+              <Stat label={`Average net per ${hf.unit === 'km' ? 'km' : 'mile'}`} value={fmtPerMile(totals.avgNetPerMile, hf)} />
             </View>
             <View style={styles.hr} />
             <View style={{ flexDirection: 'row', gap: space(3) }}>
-              <Stat label="Offered" value={fmtMoney(totals.sumFares, hf)} hint={otherCurrency ? `${hf.currency} only · ${otherCurrency} in other currencies` : 'Sum of all offers seen'} />
-              <Stat label="Waiting" value={fmtDuration(totals.waitSec)} hint={totals.avgWaitSec != null ? `Avg ${fmtDuration(totals.avgWaitSec)}` : undefined} />
+              <Stat label="Total offered" value={fmtMoney(totals.sumFares, hf)} hint={otherCurrency ? `${hf.currency} only · ${otherCurrency} in other currencies` : 'All offers added up'} />
+              <Stat label="Time waiting" value={fmtDuration(totals.waitSec)} hint={totals.avgWaitSec != null ? `About ${fmtDuration(totals.avgWaitSec)} per offer` : undefined} />
             </View>
           </Card>
 
@@ -125,7 +125,7 @@ export function HistoryScreen() {
             <Segmented
               options={[
                 { value: 'offers', label: `Offers (${offers.length})` },
-                { value: 'waits', label: `Waits (${waits.length})` },
+                { value: 'waits', label: `Waiting (${waits.length})` },
               ]}
               value={view}
               onChange={setView}
@@ -146,12 +146,12 @@ export function HistoryScreen() {
                   </React.Fragment>
                 ))}
                 {offers.length > MAX_ROWS ? (
-                  <Text style={type.tiny}>Showing the latest {MAX_ROWS}. Export to see everything.</Text>
+                  <Text style={type.tiny}>Showing the latest {MAX_ROWS}. Export to get them all.</Text>
                 ) : null}
               </View>
             )
           ) : waits.length === 0 ? (
-            <Text style={[type.small, { marginTop: space(4) }]}>No wait records in this range.</Text>
+            <Text style={[type.small, { marginTop: space(4) }]}>No waiting time saved for this range.</Text>
           ) : (
             <Card style={{ marginTop: space(3), paddingVertical: space(2) }}>
               {waits.slice(0, MAX_ROWS).map((w, i) => (
@@ -173,12 +173,12 @@ export function HistoryScreen() {
       <SectionLabel>Export</SectionLabel>
       <Card style={{ gap: space(3) }}>
         <Text style={type.small}>
-          Exports the range selected above ({range === 'today' ? 'today' : range === 'session' ? 'last session' : 'all time'}). You
-          choose where the file goes. Rider names are never included.
+          Saves the range picked above ({range === 'today' ? 'today' : range === 'session' ? 'last session' : 'all time'}) to a
+          file. You choose where it goes. Rider names are never included.
         </Text>
-        <Button label="Export offers (CSV)" variant="secondary" loading={exporting === 'offers_csv'} onPress={() => void doExport('offers_csv')} />
-        <Button label="Export waits (CSV)" variant="secondary" loading={exporting === 'waits_csv'} onPress={() => void doExport('waits_csv')} />
-        <Button label="Export everything (JSON)" variant="secondary" loading={exporting === 'all_json'} onPress={() => void doExport('all_json')} />
+        <Button label="Offers as a spreadsheet (CSV)" variant="secondary" loading={exporting === 'offers_csv'} onPress={() => void doExport('offers_csv')} />
+        <Button label="Waiting times as a spreadsheet (CSV)" variant="secondary" loading={exporting === 'waits_csv'} onPress={() => void doExport('waits_csv')} />
+        <Button label="Everything as JSON" variant="secondary" loading={exporting === 'all_json'} onPress={() => void doExport('all_json')} />
         {exportMsg ? <Notice tone={exportMsg.ok ? 'good' : 'warn'} title={exportMsg.text} /> : null}
       </Card>
     </View>
@@ -186,7 +186,7 @@ export function HistoryScreen() {
 }
 
 function endedByLabel(e: WaitRow['endedBy']) {
-  return e === 'offer' ? 'Ended by offer' : e === 'trip_started' ? 'Trip started' : 'Stopped watching';
+  return e === 'offer' ? 'An offer came in' : e === 'trip_started' ? 'Trip started' : 'Stopped watching';
 }
 
 function OfferRow({ o, onPress }: { o: OfferRecord; onPress: () => void }) {
@@ -224,8 +224,8 @@ function OfferRow({ o, onPress }: { o: OfferRecord; onPress: () => void }) {
         </View>
       </View>
       <View style={{ alignItems: 'flex-end', justifyContent: 'center', gap: 2 }}>
-        <Text style={[type.h3, { fontSize: 22, fontVariant: ['tabular-nums'], color: vc.fg }]}>{fmtPerHour(o.netPerHour, f)}</Text>
-        <Text style={[type.bodyStrong, { fontSize: 17, fontVariant: ['tabular-nums'], color: vc.fg }]}>{fmtPerMile(o.netPerMile, f)}</Text>
+        <Text style={[type.h3, { fontSize: 21, fontWeight: '700', fontVariant: ['tabular-nums'], color: vc.fg }]}>{fmtPerHour(o.netPerHour, f)}</Text>
+        <Text style={[type.bodyStrong, { fontSize: 16, fontVariant: ['tabular-nums'], color: vc.fg }]}>{fmtPerMile(o.netPerMile, f)}</Text>
         <Text style={[type.tiny, { color: colors.textTertiary, marginTop: 4 }]}>Details ›</Text>
       </View>
     </Pressable>
@@ -240,13 +240,14 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
+    borderTopColor: colors.highlight,
     padding: space(4),
     paddingLeft: space(5),
     gap: space(3),
     minHeight: 96,
     overflow: 'hidden',
   },
-  rowBar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4 },
+  rowBar: { position: 'absolute', left: 0, top: 14, bottom: 14, width: 3, borderTopRightRadius: 2, borderBottomRightRadius: 2 },
   waitRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: space(3), gap: space(3) },
   waitBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
 });

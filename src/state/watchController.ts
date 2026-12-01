@@ -1,3 +1,5 @@
+import { costCardFields } from './costCard';
+import { learnedBasis } from './costStore';
 import { grossNetFields } from './grossNet';
 import { AppState, PermissionsAndroid, Platform } from 'react-native';
 import { ScreenWatcher, parseCardLines, type CardEventPayload } from '../../modules/screen-watcher';
@@ -178,13 +180,14 @@ export { toRecord };
 
 export function evaluateCard(text: string, lines = textToLines(text), pass: 'crop' | 'frame' = 'crop'): Evaluation {
   const { settings, zones } = settingsStore.get();
-  return evaluateInput({ text, lines, pass }, settings, zones);
+  // vc14: the driver's real cost per mile when he has logged data; the fixed default otherwise.
+  return evaluateInput({ text, lines, pass }, settings, zones, learnedBasis(settings));
 }
 
 /** Grades a hand-entered offer (Try the grader) with the same market logic as live offers. */
 export function evaluateParsed(parsed: ParsedOffer): Evaluation {
   const { settings, zones } = settingsStore.get();
-  return gradeParsed(parsed, settings, zones);
+  return gradeParsed(parsed, settings, zones, learnedBasis(settings));
 }
 
 /**
@@ -200,7 +203,10 @@ export async function showVerdictOverlay(
   const settings = settingsStore.get().settings;
   const content = buildOverlay(ev.grade, ev.parsed, settings.overlay, ev.fmt, anchor);
   // vc13: gross and net side by side (display only; the verdict is still graded on net).
-  const payload = { ...content, ...grossNetFields(ev.grade, settings.grading.costPerMile, ev.fmt) };
+  // vc14: "net" is after the rate actually used (real or default), plus this request's
+  // cost breakdown and a badge saying which rate it was.
+  const { costLine, rateBadge } = costCardFields(ev.grade, ev.cost, ev.fmt);
+  const payload = { ...content, ...grossNetFields(ev.grade, ev.cost.perMile, ev.fmt), costLine, rateBadge };
   // cardSeq = per-card identity: native never lets an older card's verdict replace a newer one.
   return ScreenWatcher.showOverlay(cardSeq ? { ...payload, cardSeq } : payload);
 }

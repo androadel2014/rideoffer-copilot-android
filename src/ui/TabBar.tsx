@@ -9,6 +9,7 @@ import { colors, radius, space } from './theme';
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'watch', label: 'Watch' },
   { id: 'history', label: 'History' },
+  { id: 'car', label: 'My car' },
   { id: 'settings', label: 'Settings' },
 ];
 
@@ -44,7 +45,7 @@ export function TabBar() {
   );
 }
 
-/** Dependency-free glyphs drawn with views: a target (watch), a list (history), sliders (settings). */
+/** Dependency-free glyphs drawn with views: a target (watch), a list (history), a car (my car), sliders (settings). */
 function TabIcon({ id, color }: { id: Tab; color: string }) {
   if (id === 'watch') {
     return (
@@ -65,6 +66,16 @@ function TabIcon({ id, color }: { id: Tab; color: string }) {
       </View>
     );
   }
+  if (id === 'car') {
+    return (
+      <View style={{ width: 22, height: 16, alignItems: 'center', justifyContent: 'flex-end' }}>
+        <View style={{ position: 'absolute', top: 1, width: 12, height: 6, borderTopLeftRadius: 4, borderTopRightRadius: 4, borderWidth: 2, borderBottomWidth: 0, borderColor: color }} />
+        <View style={{ width: 22, height: 8, borderRadius: 3, backgroundColor: color, marginBottom: 3 }} />
+        <View style={{ position: 'absolute', bottom: 0, left: 3, width: 6, height: 6, borderRadius: 3, backgroundColor: color, borderWidth: 1.5, borderColor: colors.bgElevated }} />
+        <View style={{ position: 'absolute', bottom: 0, right: 3, width: 6, height: 6, borderRadius: 3, backgroundColor: color, borderWidth: 1.5, borderColor: colors.bgElevated }} />
+      </View>
+    );
+  }
   return (
     <View style={{ gap: 5 }}>
       {[6, 13].map((x, i) => (
@@ -81,13 +92,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: colors.bgElevated,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderHi,
+    borderTopColor: colors.border,
     paddingTop: space(2),
   },
   tab: { flex: 1, minHeight: TAB_BAR_HEIGHT - 12, alignItems: 'center', justifyContent: 'center', gap: 5 },
-  iconWrap: { width: 52, height: 30, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  iconWrap: { width: 56, height: 30, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   iconActive: { backgroundColor: colors.accentSoft },
   ring: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  label: { fontSize: 12.5, fontWeight: '800', letterSpacing: 0.2 },
+  label: { fontSize: 12, fontWeight: '600', letterSpacing: 0.1 },
   live: { position: 'absolute', top: 3, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.great, borderWidth: 1.5, borderColor: colors.bgElevated },
 });
