@@ -8,6 +8,17 @@ A copilot for Uber/Lyft drivers in the DC metro. Tap **Start Watching** before g
 
 ---
 
+## What's new in versionCode 18 (1.8.0): totals computed by the app + verdict card redesign
+- Parser: pickup and trip always come from the segment lines. The app computes the totals itself as pickup + trip, for both time and miles. Uber's aggregate line ("32 min • 7.4 mi", or a "Total" line on a ride card) is never an input, whether shown or not. A segment that can't be read follows the existing ≈ rules instead. This fixes a Trip Radar card read as 53 min with a false 32-minute pickup.
+- Design: the overlay and the in-app verdict panel are one card, drawn from `src/state/verdictCard.ts`:
+  - the verdict word is the biggest element
+  - GROSS / HOUR | NET / HOUR stay side by side, with per-mile beneath each
+  - fare, total distance, total time and car cost sit in one details block
+  - warnings appear only when triggered
+  - higher daylight contrast and one corner set across the app
+- Net / hour that the engine stored as exactly x.5 is shown from the unrounded figure ($15.49 → $15/hr). Display only.
+- Frozen: grading math, cost engine, ≈ rules, overlay timing. See CHANGELOG-vc18.md.
+
 ## What's new in versionCode 17 (1.7.0): both hourly rates on the verdict card
 
 Details: **[CHANGELOG-vc17.md](CHANGELOG-vc17.md)**.

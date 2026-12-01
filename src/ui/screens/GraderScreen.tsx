@@ -10,6 +10,8 @@ import { costStore, learnedBasis } from '../../state/costStore';
 import { settingsStore } from '../../state/settingsStore';
 import { evaluateCard, showVerdictOverlay, type Evaluation } from '../../state/watchController';
 import { costCardFields } from '../../state/costCard';
+import { displayPerHour, extrasFromGrade } from '../../state/verdictCard';
+import { ratingText } from '../../engine/overlay';
 import { Banner, Btn, color, font, Glyph, KV, List, NavRow, NumberRow, Page, RateTag, Section, space, Tag, TextBox, VerdictPanel } from '../ds';
 import { fmtMi, fmtMin, fmtMoney, fmtRating } from '../format';
 import { useNav } from '../navigation';
@@ -156,31 +158,16 @@ function Result({ ev }: { ev: Evaluation }) {
     <VerdictPanel
       style={{ marginTop: space.lg }}
       verdict={grade.verdict}
-      netPerHour={grade.netPerHour}
+      netPerHour={displayPerHour(grade.netPerHour, grade.net, grade.effMin)}
       netPerMile={grade.netPerMile}
-      grossPerHour={grade.gradable ? grade.grossPerHour : null}
+      grossPerHour={grade.gradable ? displayPerHour(grade.grossPerHour, grade.total, grade.effMin) : null}
       grossPerMile={grade.gradable ? grade.grossPerMile : null}
       hourEstimated={timeIsEstimated(ev.parsed, grade)}
       reason={grade.reason}
+      rating={ratingText(ev.parsed.riderRating, fmt) || null}
+      // vc18: exactly what the overlay shows for this offer (same rows, same footnote).
+      extras={extrasFromGrade(grade, ev.parsed, ev.cost, cc.rateBadge, timeIsEstimated(ev.parsed, grade), fmt)}
       fmt={fmt}
-    >
-      {grade.flags.length ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.sm }}>
-          {grade.flags.map((f) => (
-            <Tag key={f} label={f} tone={color.warn} />
-          ))}
-        </View>
-      ) : null}
-      {grade.gradable ? (
-        <Text style={[font.caption, { marginTop: space.sm, color: color.text2 }]}>
-          {fmtMoney(grade.total, fmt)} − {fmtMoney(grade.cost, fmt)} car cost = {fmtMoney(grade.net, fmt)} net over {fmtMi(grade.effMi, fmt)} and {fmtMin(grade.effMin)}
-          {grade.penaltyApplied ? ' (with the drive back from a dead zone)' : ' (pickup + trip)'}
-        </Text>
-      ) : null}
-      {cc.costLine ? <Text style={[font.caption, { marginTop: space.xxs, color: color.text2 }]}>This ride's cost: {cc.costLine}</Text> : null}
-      <View style={{ marginTop: space.sm }}>
-        <RateTag text={cc.rateBadge} source={cc.rateSource} />
-      </View>
-    </VerdictPanel>
+    />
   );
 }

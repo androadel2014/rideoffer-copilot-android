@@ -190,10 +190,9 @@ test('vc17 panel: Watch, offer details and Try the grader pass the "≈" flag', 
   assert.match(ui('screens/GraderScreen.tsx'), /hourEstimated=\{timeIsEstimated\(ev\.parsed, grade\)\}/);
 });
 
-test('vc17: versionCode 17, versionName 1.7.0 (app config, gradle default and release workflow)', () => {
+test('vc17: versionCode is at least 17 (app config, gradle default and release workflow)', () => {
   const app = JSON.parse(readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
-  assert.equal(app.expo.android.versionCode, 17);
-  assert.equal(app.expo.version, '1.7.0');
-  assert.match(readFileSync(path.join(ROOT, 'plugins/withReleaseSigning.js'), 'utf8'), /\?: "17"/);
-  assert.match(readFileSync(path.join(ROOT, '.github/workflows/release-aab.yml'), 'utf8'), /ROC_VERSION_CODE: "17"/);
+  assert.ok(app.expo.android.versionCode >= 17);
+  assert.match(readFileSync(path.join(ROOT, 'plugins/withReleaseSigning.js'), 'utf8'), /\?: "(1[7-9]|[2-9]\d)"/);
+  assert.match(readFileSync(path.join(ROOT, '.github/workflows/release-aab.yml'), 'utf8'), /ROC_VERSION_CODE: "(1[7-9]|[2-9]\d)"/);
 });

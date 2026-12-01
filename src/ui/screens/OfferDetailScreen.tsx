@@ -5,6 +5,7 @@ import { recordTimeEstimated } from '../../engine/evaluate';
 import { formatPerDistance, getMarket, recordFormat } from '../../engine/market';
 import type { OfferRecord } from '../../engine/records';
 import { bumpHistory } from '../../state/appStore';
+import { displayPerHour, extrasFromRecord } from '../../state/verdictCard';
 import {
   Btn,
   color,
@@ -99,23 +100,17 @@ export function OfferDetailScreen({ id }: { id: number }) {
       <VerdictPanel
         size="hero"
         verdict={o.verdict}
-        netPerHour={o.netPerHour}
+        netPerHour={displayPerHour(o.netPerHour, o.net, o.effMin)}
         netPerMile={o.netPerMile}
-        grossPerHour={o.grossPerHour}
+        grossPerHour={displayPerHour(o.grossPerHour, o.total, o.effMin)}
         grossPerMile={o.grossPerMile}
         hourEstimated={recordTimeEstimated(o)}
         reason={o.reason}
         rating={o.riderRating != null ? `★ ${fmtRating(o.riderRating, f)}` : null}
+        // vc18: the same card the overlay showed (details, warnings in the card).
+        extras={extrasFromRecord(o, recordTimeEstimated(o), f)}
         fmt={f}
-      >
-        {o.flags.length ? (
-          <View style={styles.tags}>
-            {o.flags.map((flag) => (
-              <Tag key={flag} label={flag} tone={color.warn} />
-            ))}
-          </View>
-        ) : null}
-      </VerdictPanel>
+      />
 
       {/* Pay − car cost = net, as a receipt */}
       <Section title="How the net was worked out">
@@ -142,9 +137,9 @@ export function OfferDetailScreen({ id }: { id: number }) {
           </View>
         </Panel>
         <List style={{ marginTop: space.xs }}>
-          <KV k="Net per hour" v={fmtPerHour(o.netPerHour, f)} />
+          <KV k="Net per hour" v={fmtPerHour(displayPerHour(o.netPerHour, o.net, o.effMin), f)} />
           <KV k={`Net per ${unitWord}`} v={fmtPerMile(o.netPerMile, f)} />
-          <KV k="Gross per hour (before car cost)" v={fmtPerHour(o.grossPerHour, f)} tone={color.text2} />
+          <KV k="Gross per hour (before car cost)" v={fmtPerHour(displayPerHour(o.grossPerHour, o.total, o.effMin), f)} tone={color.text2} />
           <KV k={`Gross per ${unitWord} (before car cost)`} v={fmtPerMile(o.grossPerMile, f)} tone={color.text2} />
         </List>
       </Section>

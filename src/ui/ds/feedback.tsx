@@ -268,7 +268,7 @@ export function GlyphTile({ children, tint = color.layer2, size = 48 }: { childr
 // Overlay preview: what the driver will see on top of the offer card
 // ---------------------------------------------------------------------------------------
 
-/** A phone showing a driver-app offer card with the vc15 verdict card on top of it. */
+/** A phone showing a driver-app offer card with the verdict card (vc18 design) on top of it. */
 export function OverlayPreview({ verdict = 'GREAT', scale = 1 }: { verdict?: Verdict; scale?: number }) {
   const t = verdictTone(verdict);
   const s = (n: number) => n * scale;
@@ -278,32 +278,45 @@ export function OverlayPreview({ verdict = 'GREAT', scale = 1 }: { verdict?: Ver
         <View style={[styles.road, { top: '22%', transform: [{ rotate: '-14deg' }] }]} />
         <View style={[styles.road, { top: '48%', transform: [{ rotate: '9deg' }] }]} />
       </View>
-      {/* The verdict card */}
-      <View style={[styles.mockOverlay, { top: s(22), left: s(16), right: s(16), borderRadius: s(18), borderColor: t.solid }]}>
-        <View style={{ backgroundColor: t.solid, flexDirection: 'row', alignItems: 'center', paddingHorizontal: s(10), height: s(30) }}>
-          <Text style={{ color: t.onSolid, fontFamily: NUMERIC_FAMILY, fontWeight: '800', fontSize: s(16), letterSpacing: 1 }}>{t.word}</Text>
-          <View style={{ flex: 1 }} />
-          <Text style={{ color: t.onSolid, fontFamily: NUMERIC_FAMILY, fontWeight: '700', fontSize: s(10), marginRight: s(6) }}>★ 4.93</Text>
-          <View style={{ width: s(18), height: s(18), borderRadius: s(9), backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' }}>
+      {/* The verdict card (vc18 design: same hierarchy as the real overlay) */}
+      <View style={[styles.mockOverlay, { top: s(20), left: s(14), right: s(14), borderRadius: s(16), borderColor: t.solid }]}>
+        <View style={{ backgroundColor: t.solid, flexDirection: 'row', alignItems: 'center', paddingHorizontal: s(10), paddingVertical: s(6) }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: t.onSolid, fontFamily: NUMERIC_FAMILY, fontWeight: '700', fontSize: s(22), letterSpacing: 0.8, lineHeight: s(24) }}>{t.word}</Text>
+            <Text style={{ color: t.onSolid, opacity: 0.84, fontWeight: '700', fontSize: s(7) }} numberOfLines={1}>
+              Clears your $25/hr and $1.00/mi net
+            </Text>
+          </View>
+          <Text style={{ color: t.onSolid, fontFamily: NUMERIC_FAMILY, fontWeight: '700', fontSize: s(9), marginRight: s(6) }}>★ 4.93</Text>
+          <View style={{ width: s(18), height: s(18), borderRadius: s(9), backgroundColor: 'rgba(0,0,0,0.3)', alignItems: 'center', justifyContent: 'center' }}>
             <Glyph.Close size={s(6)} tint="#fff" />
           </View>
         </View>
-        <View style={{ padding: s(10), flexDirection: 'row' }}>
+        <View style={{ paddingHorizontal: s(10), paddingTop: s(8), flexDirection: 'row' }}>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.mockLabel, { fontSize: s(6.5) }]}>NET / HOUR</Text>
-            <Text style={[styles.mockNum, { fontSize: s(26) }]}>$36</Text>
-            <Text style={[styles.mockGross, { fontSize: s(7) }]}>GROSS $44/hr</Text>
+            <Text style={[styles.mockLabel, { fontSize: s(5.5) }]}>GROSS / HOUR</Text>
+            <Text style={[styles.mockNum, { fontSize: s(19) }]}>$46/hr</Text>
+            <Text style={[styles.mockGross, { fontSize: s(7.5) }]}>$1.60/mi</Text>
           </View>
           <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.2)', marginHorizontal: s(8) }} />
           <View style={{ flex: 1 }}>
-            <Text style={[styles.mockLabel, { fontSize: s(6.5) }]}>NET / MILE</Text>
-            <Text style={[styles.mockNum, { fontSize: s(26) }]}>$1.42</Text>
-            <Text style={[styles.mockGross, { fontSize: s(7) }]}>GROSS $1.72/mi</Text>
+            <Text style={[styles.mockLabel, { fontSize: s(5.5) }]}>NET / HOUR</Text>
+            <Text style={[styles.mockNum, { fontSize: s(19) }]}>$37/hr</Text>
+            <Text style={[styles.mockGross, { fontSize: s(7.5) }]}>$1.30/mi</Text>
           </View>
         </View>
-        <Text style={{ color: '#fff', fontSize: s(8), fontWeight: '600', paddingHorizontal: s(10), paddingBottom: s(9) }} numberOfLines={1}>
-          $19.80 · 12.4 mi · 26 min total
-        </Text>
+        <View style={{ margin: s(10), marginTop: s(7), borderRadius: s(7), backgroundColor: '#17181B', paddingHorizontal: s(7), paddingVertical: s(2) }}>
+          {[
+            ['Fare', '$19.80'],
+            ['Total distance', '12.4 mi'],
+            ['Total time', '26 min'],
+          ].map(([k, v], i) => (
+            <View key={k} style={{ flexDirection: 'row', paddingVertical: s(2.5), borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderTopColor: 'rgba(255,255,255,0.14)' }}>
+              <Text style={{ flex: 1, color: '#C7C9CF', fontSize: s(6.5), fontWeight: '500' }}>{k}</Text>
+              <Text style={{ color: '#fff', fontFamily: NUMERIC_FAMILY, fontWeight: '700', fontSize: s(7) }}>{v}</Text>
+            </View>
+          ))}
+        </View>
       </View>
       {/* The ride offer underneath */}
       <View style={[styles.offerCard, { borderRadius: s(20), padding: s(12), left: s(10), right: s(10), bottom: s(10) }]}>
@@ -334,10 +347,10 @@ const styles = StyleSheet.create({
   phone: { alignSelf: 'center', backgroundColor: '#0A0B0D', borderWidth: 2, borderColor: color.layer3, overflow: 'hidden' },
   map: { ...StyleSheet.absoluteFillObject, margin: 10, backgroundColor: '#15171B', overflow: 'hidden' },
   road: { position: 'absolute', left: -30, right: -30, height: 12, backgroundColor: '#20232A' },
-  mockOverlay: { position: 'absolute', backgroundColor: 'rgba(14,15,17,0.94)', borderWidth: 1.5, overflow: 'hidden', zIndex: 2 },
-  mockLabel: { color: 'rgba(255,255,255,0.6)', fontWeight: '800', letterSpacing: 1 },
+  mockOverlay: { position: 'absolute', backgroundColor: 'rgba(11,12,14,0.96)', borderWidth: 1.5, overflow: 'hidden', zIndex: 2 },
+  mockLabel: { color: '#8E9199', fontWeight: '700', letterSpacing: 0.8 },
   mockNum: { color: '#fff', fontFamily: NUMERIC_FAMILY, fontWeight: '700', letterSpacing: -0.5 },
-  mockGross: { color: 'rgba(255,255,255,0.75)', fontWeight: '700' },
+  mockGross: { color: '#C7C9CF', fontFamily: NUMERIC_FAMILY, fontWeight: '700' },
   offerCard: { position: 'absolute', backgroundColor: '#F4F5F7' },
   offerLine: { borderRadius: 4, backgroundColor: '#D5D8DE' },
   offerAccept: { backgroundColor: '#111317', alignItems: 'center', justifyContent: 'center' },

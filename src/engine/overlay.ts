@@ -2,6 +2,7 @@ import type { OverlaySettings } from '../config/defaults';
 import { formatPerHour, formatPerMile, money, VERDICT_COLORS } from './grading';
 import { formatDistance, formatNumber, US_FORMAT, type DistanceUnit, type MoneyFormat } from './market';
 import type { GradeResult, ParsedOffer } from './types';
+import { displayPerHour } from '../state/verdictCard';
 
 /**
  * Overlay layout (top to bottom), built for a one-second glance:
@@ -105,7 +106,8 @@ export function buildOverlay(
     .filter(Boolean)
     .join(' · ');
   return {
-    hour: formatPerHour(grade.netPerHour, fmt),
+    // vc18: see displayPerHour (a stored x.5 is shown from the unrounded figure).
+    hour: formatPerHour(displayPerHour(grade.netPerHour, grade.net, grade.effMin), fmt),
     mile: formatPerMile(grade.netPerMile, fmt),
     hourLabel: HOUR_LABEL,
     mileLabel: distanceLabel(fmt.unit),

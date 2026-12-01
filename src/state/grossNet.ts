@@ -1,6 +1,7 @@
 import { formatPerHour, formatPerMile, money } from '../engine/grading';
 import { ratePerUnit, US_FORMAT, type MoneyFormat } from '../engine/market';
 import type { GradeResult } from '../engine/types';
+import { displayPerHour } from './verdictCard';
 
 /**
  * vc13 (owner's decision): the verdict shows GROSS and NET side by side.
@@ -22,7 +23,8 @@ export function grossNetFields(grade: GradeResult, costPerMile: number, fmt: Mon
   const unit = fmt.unit === 'km' ? 'km' : 'mi';
   const gradable = grade.gradable;
   return {
-    grossHour: gradable ? formatPerHour(grade.grossPerHour, fmt) : '—',
+    // vc18: see displayPerHour (a stored x.5 is shown from the unrounded figure).
+    grossHour: gradable ? formatPerHour(displayPerHour(grade.grossPerHour, grade.total, grade.effMin), fmt) : '—',
     grossMile: gradable ? formatPerMile(grade.grossPerMile, fmt) : '—',
     grossHourLabel: 'GROSS / HOUR',
     grossMileLabel: unit === 'km' ? 'GROSS / KM' : 'GROSS / MILE',

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { displayPerHour } from '../../state/verdictCard';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { latestSession, listOffers, listWaits } from '../../db/database';
 import { formatFor, recordFormat } from '../../engine/market';
@@ -224,13 +225,13 @@ function OfferTicket({ o, onPress }: { o: OfferRecord; onPress: () => void }) {
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${o.verdict ?? 'Check'} offer, ${fmtMoney(o.total ?? o.fare, f)}, net ${fmtPerHour(o.netPerHour, f)}. Open details`}
+      accessibilityLabel={`${o.verdict ?? 'Check'} offer, ${fmtMoney(o.total ?? o.fare, f)}, net ${fmtPerHour(displayPerHour(o.netPerHour, o.net, o.effMin), f)}. Open details`}
       style={({ pressed }) => [styles.ticket, pressed && { backgroundColor: color.layer2 }]}
     >
       <View style={[styles.strip, { backgroundColor: t.solid }]} />
       <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm }}>
-          <Text style={[styles.net, { color: color.text }]}>{fmtPerHour(o.netPerHour, f)}</Text>
+          <Text style={[styles.net, { color: color.text }]}>{fmtPerHour(displayPerHour(o.netPerHour, o.net, o.effMin), f)}</Text>
           <Text style={[styles.netSm]}>{fmtPerMile(o.netPerMile, f)}</Text>
         </View>
         <Text style={font.caption} numberOfLines={1}>

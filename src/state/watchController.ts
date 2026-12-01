@@ -1,4 +1,5 @@
 import { costCardFields } from './costCard';
+import { CARD_TONES, encodeExtras, extrasFromGrade } from './verdictCard';
 import { learnedBasis } from './costStore';
 import { grossNetFields } from './grossNet';
 import { AppState, PermissionsAndroid, Platform } from 'react-native';
@@ -208,7 +209,17 @@ export async function showVerdictOverlay(
   const { costLine, rateBadge } = costCardFields(ev.grade, ev.cost, ev.fmt);
   // vc17: the hourly figures are marked ≈ when the offer's total time was not fully read.
   const hourEstimated = timeIsEstimated(ev.parsed, ev.grade);
-  const payload = { ...content, ...grossNetFields(ev.grade, ev.cost.perMile, ev.fmt), costLine, rateBadge, hourEstimated };
+  // vc18 design pass: the card's detail rows, warnings and colours come from the same
+  // description the in-app panel renders (src/state/verdictCard.ts).
+  const card = encodeExtras(extrasFromGrade(ev.grade, ev.parsed, ev.cost, rateBadge, hourEstimated, ev.fmt));
+  const tone = CARD_TONES[ev.grade.gradable && ev.grade.verdict ? ev.grade.verdict : 'CHECK'];
+  const payload = {
+    ...content,
+    ...grossNetFields(ev.grade, ev.cost.perMile, ev.fmt),
+    ...card,
+    background: tone.solid,
+    foreground: tone.onSolid,
+    costLine, rateBadge, hourEstimated };
   // cardSeq = per-card identity: native never lets an older card's verdict replace a newer one.
   return ScreenWatcher.showOverlay(cardSeq ? { ...payload, cardSeq } : payload);
 }

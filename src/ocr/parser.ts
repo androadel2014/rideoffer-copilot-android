@@ -358,7 +358,7 @@ function readAreaAfter(all: Line[], afterIdx: number, maxDy = 0.3): string | nul
   if (parts.length === 0) return null;
   // Second line only if it looks like a continuation (city/state or short locality).
   if (parts.length === 2 && !(parts[1].length <= 40 && /^[A-Z]/.test(parts[1]))) parts.pop();
-  return parts.join(', ').replace(/\s+,/g, ',').slice(0, 160);
+  return parts.join(', ').replace(/\s+,/g, ',').replace(/,(?:\s*,)+/g, ',').slice(0, 160);
 }
 
 function inRegion(l: Line, r: Region) {
@@ -522,6 +522,77 @@ function stackedMetric(lines: Line[]): { line: Line; m: Metric } | null {
 }
 
 /**
+ * vc18: Uber's segment layout (Trip Radar and the standard request card).
+ *
+ *   $10.48
+ *   32 min • 7.4 mi          <- header: the WHOLE job (total)
+ *   11 min (2.7 mi)          <- segment 1: pickup
+ *   Fashion Blvd …, Mclean
+ *   21 mins (4.7 mi)         <- segment 2: trip
+ *   Annandale Rd, Falls Church
+ *
+ * The header sits inside the pickup template band, so before vc18 it was only kept out of
+ * the legs when the sum rule recognised it. When one read slipped (a dropped decimal
+ * "74 mi", or the pickup segment unread) the header time became the pickup and the trip
+ * was added on top of it.
+ *
+ * Rule (owner's order, vc18): Uber's aggregate header is NEVER an input to the math, whether
+ * it is shown or not. The legs come from the segments and the app computes the totals
+ * itself: total time = pickup time + trip time, total miles = pickup miles + trip miles.
+ * The header is only recognised so that it can never be read as a leg. When a segment
+ * cannot be read, that leg stays unread and the existing estimation rules apply (≈ hours,
+ * "Pickup not read"); the header is not substituted.
+ */
+const SEGMENT_PAREN_RE = /\(\s*\d/;
+const TRIP_RADAR_RE = /\btrip\s*radar\b/i;
+
+interface SegmentLayout {
+  header: Line | null;
+  segments: Array<{ line: Line; m: { min: number; mi: number } }>;
+}
+
+function segmentLayout(lines: Line[]): SegmentLayout | null {
+  const segments: SegmentLayout['segments'] = [];
+  for (const l of lines) {
+    if (l.total) continue;
+    const p = metricPairs(l.text)[0];
+    if (p && p.min != null && p.mi != null && SEGMENT_PAREN_RE.test(l.text)) {
+      segments.push({ line: l, m: { min: p.min, mi: p.mi } });
+    }
+  }
+  // A line labelled "Total" on a ride card (one with segment legs) is Uber's aggregate too:
+  // it is never an input either.
+  const labelled = lines.find((l) => l.total && lineMetric(l.text));
+  if (labelled) return segments.length > 0 ? { header: labelled, segments } : null;
+  const tripRadar = TRIP_RADAR_RE.test(lines.map((l) => l.text).join('\n'));
+  const firstSeg = segments.length ? segments[0].line.idx : Infinity;
+  let header: Line | null = null;
+  let hm: Metric | null = null;
+  for (const l of lines) {
+    if (l.idx >= firstSeg) break;
+    if (SEGMENT_PAREN_RE.test(l.text) || PICKUP_WORDS.test(l.text) || TRIP_WORDS.test(l.text)) continue;
+    if (timeTokens(l.text).length !== 1) continue;
+    const m = lineMetric(l.text) ?? { min: timeTokens(l.text)[0].minutes, mi: null };
+    if (m.min == null) continue;
+    header = l;
+    hm = m;
+    break;
+  }
+  if (!header || !hm || hm.min == null) return tripRadar && segments.length > 0 ? { header: null, segments } : null;
+  // Without the Trip Radar label: with both segments read, any time line above them can only
+  // be the aggregate. With one segment, only a header longer than it is (so an unlabelled
+  // pickup line above a lone trip segment is never mistaken for the aggregate).
+  if (!tripRadar && segments.length !== 2) {
+    if (segments.length === 0) return null;
+    const longer = segments.every((sg) => hm!.min! > sg.m.min && (hm!.mi == null || hm!.mi >= sg.m.mi));
+    if (!longer) return null;
+  }
+  // Marked so no read takes it as a leg. Its numbers are discarded in parseCard.
+  header.total = true;
+  return { header, segments };
+}
+
+/**
  * Finds the card's TOTAL line when OCR did not put the word "Total" on it (vc12 fix).
  *
  * The total line is the whole job (pickup + trip) exactly as the card shows it. If it is
@@ -639,6 +710,7 @@ export function parseCard(input: CardInput, opts?: ParseOptions): ParsedOffer {
   const delivery = DELIVERY_RE.test(lines.map((l) => l.text).join('\n'));
   if (delivery) markDeliveryTotal(lines);
   const stacked = delivery ? stackedMetric(lines) : null;
+  const layout = delivery ? null : segmentLayout(lines);
   inferTotalLine(lines);
   const fullText = lines.map((l) => l.text).join('\n');
   dollarCurrency = opts?.dollarCurrency ?? 'USD';
@@ -707,12 +779,58 @@ export function parseCard(input: CardInput, opts?: ParseOptions): ParsedOffer {
     if (!fallbackFields.includes(field)) fallbackFields.push(field);
     return v;
   };
-  if (tripMi == null) tripMi = fill('tripMi', totalMi, pickupMi, (v) => plausible.tripMi(v), 3);
-  if (tripMin == null) tripMin = fill('tripMin', totalMin, pickupMin, (v) => plausible.tripMin(v), 0);
-  if (pickupMi == null) pickupMi = fill('pickupMi', totalMi, tripMi, (v) => plausible.pickupMi(v), 3);
-  if (pickupMin == null) pickupMin = fill('pickupMin', totalMin, tripMin, (v) => plausible.pickupMin(v), 0);
+  // vc18: segment layout. Legs come only from the segments; totals are computed here as
+  // their sums. Uber's aggregate header is never an input, present or not.
+  let segPickupLine: Line | null = null;
+  let segTripLine: Line | null = null;
+  if (layout) {
+    const okPickup = (m: { min: number; mi: number }) =>
+      plausible.pickupMin(m.min) && plausible.pickupMi(m.mi) && plausible.speed(m.mi, m.min, 1, 75);
+    const okTrip = (m: { min: number; mi: number }) =>
+      plausible.tripMin(m.min) && plausible.tripMi(m.mi) && plausible.speed(m.mi, m.min, 3, 85);
+    const segs = layout.segments;
+    let pu: (typeof segs)[number] | null = null;
+    let tr: (typeof segs)[number] | null = null;
+    if (segs.length === 2) {
+      pu = segs[0];
+      tr = segs[1];
+    } else if (segs.length === 1) {
+      // One segment read: it is the trip when an address sits above it (the pickup's), else the pickup.
+      const s0 = segs[0];
+      const from = layout.header ? layout.header.idx : -1;
+      const addrAbove = lines.some((l) => l.idx > from && l.idx < s0.line.idx && isAreaLike(l.text) && !readOfferType(l.text) && !TRIP_RADAR_RE.test(l.text));
+      if (addrAbove) tr = s0;
+      else pu = s0;
+    }
+    if (segs.length === 1 || segs.length === 2) {
+      pickupMin = pu && okPickup(pu.m) ? pu.m.min : null;
+      pickupMi = pu && okPickup(pu.m) ? pu.m.mi : null;
+      tripMin = tr && okTrip(tr.m) ? tr.m.min : null;
+      tripMi = tr && okTrip(tr.m) ? tr.m.mi : null;
+      segPickupLine = pickupMin != null ? pu!.line : null;
+      segTripLine = tripMin != null ? tr!.line : null;
+    }
+    // Computed totals only. A missing leg leaves the total unset (never the header's figure),
+    // so grading sums the legs it has and the existing ≈ rules mark the estimate.
+    totalMin = pickupMin != null && tripMin != null ? pickupMin + tripMin : null;
+    totalMi = pickupMi != null && tripMi != null ? r3(pickupMi + tripMi) : null;
+  }
+  if (!layout) {
+    if (tripMi == null) tripMi = fill('tripMi', totalMi, pickupMi, (v) => plausible.tripMi(v), 3);
+    if (tripMin == null) tripMin = fill('tripMin', totalMin, pickupMin, (v) => plausible.tripMin(v), 0);
+    if (pickupMi == null) pickupMi = fill('pickupMi', totalMi, tripMi, (v) => plausible.pickupMi(v), 3);
+    if (pickupMin == null) pickupMin = fill('pickupMin', totalMin, tripMin, (v) => plausible.pickupMin(v), 0);
+  }
   let pickupArea = pick('pickupArea', 'pickupArea', (v) => typeof v === 'string' && v.length >= 3);
   let dropoffArea = pick('dropoffArea', 'dropoffArea', (v) => typeof v === 'string' && v.length >= 3);
+  if (layout) {
+    // vc18: areas follow the segment they are printed under.
+    if (segPickupLine) pickupArea = readAreaAfter(lines, segPickupLine.idx) ?? pickupArea;
+    // Pickup segment unread: the address printed between the header and the trip segment is the pickup's.
+    else if (segTripLine) pickupArea = layout.header ? readAreaAfter(lines, layout.header.idx, 0.45) : null;
+    if (segTripLine) dropoffArea = readAreaAfter(lines, segTripLine.idx) ?? dropoffArea;
+    else if (segPickupLine) dropoffArea = null;
+  }
   if (delivery && pickupMi == null && pickupMin == null && tripMi == null && tripMin == null) {
     // vc16: the place on a delivery card (after the total) is the restaurant: the pickup.
     // The customer's address is not shown before accepting, so there is no dropoff zone.

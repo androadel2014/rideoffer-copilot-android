@@ -1,5 +1,6 @@
 import type { TextStyle } from 'react-native';
 import type { Verdict, ZoneClass } from '../../engine/types';
+import { CARD_TONES } from '../../state/verdictCard';
 
 /**
  * vc15 "Cockpit" design system: tokens.
@@ -20,17 +21,18 @@ import type { Verdict, ZoneClass } from '../../engine/types';
 
 export const color = {
   canvas: '#000000',
-  layer1: '#0F1012',
+  layer1: '#0F1013',
   layer2: '#17181B',
-  layer3: '#222327',
-  layer4: '#2D2E33',
-  hairline: 'rgba(255,255,255,0.08)',
+  layer3: '#212226',
+  layer4: '#2C2D32',
+  hairline: 'rgba(255,255,255,0.09)',
   stroke: 'rgba(255,255,255,0.14)',
 
+  // vc18: secondary inks lifted for daylight (contrast on layer1 ≥ 6:1 / ≥ 4.5:1).
   text: '#FFFFFF',
-  text2: '#B3B5BC',
-  text3: '#7A7D86',
-  text4: '#55585F',
+  text2: '#C7C9CF',
+  text3: '#8E9199',
+  text4: '#5F626A',
 
   /** Primary action: white surface, black ink. */
   primary: '#FFFFFF',
@@ -41,12 +43,12 @@ export const color = {
   info: '#5AC8FA',
   infoSoft: 'rgba(90,200,250,0.14)',
 
-  great: '#32D74B',
-  ok: '#FFD60A',
-  bad: '#FF453A',
-  check: '#98989F',
+  great: CARD_TONES.GREAT.solid,
+  ok: CARD_TONES.OK.solid,
+  bad: CARD_TONES.BAD.solid,
+  check: CARD_TONES.CHECK.solid,
 
-  warn: '#FF9F0A',
+  warn: '#FFB340',
   star: '#FFCC4D',
   zoneHot: '#FF7A45',
   zoneNeutral: '#8EA2C8',
@@ -67,7 +69,41 @@ export const space = {
   page: 20,
 };
 
-export const radius = { xs: 8, sm: 12, md: 18, lg: 24, xl: 32, pill: 999 };
+/** vc18: one corner set everywhere: 8 (tags) · 12 (chips, inputs) · 16 (insets, tiles, buttons) · 24 (cards). */
+export const radius = { xs: 8, sm: 12, md: 16, lg: 24, xl: 24, pill: 999 };
+
+/**
+ * vc18 design pass: the verdict card's numbers, shared with the on-screen overlay
+ * (OverlayController.kt: VERDICT_SP, HERO_MAX_SP, CARD_RADIUS, INSET_RADIUS, CHIP_RADIUS
+ * and the colours at the top of its show()). Change one, change both.
+ */
+export const card = {
+  surface: '#0B0C0E',
+  inset: '#17181B',
+  hair: 'rgba(255,255,255,0.12)',
+  ink2: '#C7C9CF',
+  ink3: '#8E9199',
+  warn: '#FFB340',
+  warnSoft: 'rgba(255,159,10,0.16)',
+  noteSoft: 'rgba(255,255,255,0.08)',
+  stroke: 2,
+  radius: 24,
+  insetRadius: 16,
+  chipRadius: 12,
+  padH: 20,
+  /** The verdict word: always the biggest thing on the card. */
+  verdictSize: 44,
+  reasonSize: 15,
+  ratingSize: 17,
+  heroLabelSize: 11.5,
+  /** Ceiling for the two hourly heroes (fit to width below this). */
+  heroMax: 40,
+  perMileSize: 17,
+  rowLabelSize: 15,
+  rowValueSize: 17,
+  noteSize: 12.5,
+  chipSize: 15,
+};
 
 export const size = {
   touch: 48,
@@ -100,7 +136,7 @@ export const font = {
   stat: num(26, '700'),
   statSm: num(20, '700'),
   /** Verdict word, e.g. GREAT. */
-  verdict: { fontFamily: NUMERIC_FAMILY, fontSize: 30, fontWeight: '800', letterSpacing: 1.5, includeFontPadding: false } as TextStyle,
+  verdict: { fontFamily: NUMERIC_FAMILY, fontSize: 44, fontWeight: '700', letterSpacing: 1.8, includeFontPadding: false } as TextStyle,
 
   title: { fontSize: 34, fontWeight: '800', letterSpacing: -0.8, color: color.text } as TextStyle,
   heading: { fontSize: 22, fontWeight: '700', letterSpacing: -0.3, color: color.text } as TextStyle,
@@ -109,7 +145,7 @@ export const font = {
   bodyStrong: { fontSize: 16, fontWeight: '600', color: color.text } as TextStyle,
   caption: { fontSize: 13.5, fontWeight: '500', lineHeight: 19, color: color.text3 } as TextStyle,
   /** Dashboard-style label: small, uppercase, letter-spaced. */
-  overline: { fontSize: 12, fontWeight: '700', letterSpacing: 1.4, textTransform: 'uppercase', color: color.text3 } as TextStyle,
+  overline: { fontSize: 11.5, fontWeight: '700', letterSpacing: 1.4, textTransform: 'uppercase', color: color.text3 } as TextStyle,
   button: { fontSize: 17, fontWeight: '700', letterSpacing: 0.1 } as TextStyle,
   mono: { fontFamily: 'monospace', fontSize: 13, lineHeight: 19, color: color.text2 } as TextStyle,
 };
@@ -126,16 +162,14 @@ export interface VerdictTone {
 }
 
 export function verdictTone(v: Verdict | null | undefined): VerdictTone {
-  switch (v) {
-    case 'GREAT':
-      return { solid: color.great, onSolid: '#00210A', soft: 'rgba(50,215,75,0.13)', word: 'GREAT' };
-    case 'OK':
-      return { solid: color.ok, onSolid: '#231C00', soft: 'rgba(255,214,10,0.12)', word: 'OK' };
-    case 'BAD':
-      return { solid: color.bad, onSolid: '#2A0300', soft: 'rgba(255,69,58,0.13)', word: 'BAD' };
-    default:
-      return { solid: color.check, onSolid: '#111114', soft: 'rgba(152,152,159,0.13)', word: 'CHECK' };
-  }
+  // vc18: the same fills and inks as the on-screen overlay (CARD_TONES).
+  const soft = (hex: string, a: number) => {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  };
+  const key: Verdict | 'CHECK' = v === 'GREAT' || v === 'OK' || v === 'BAD' ? v : 'CHECK';
+  const t = CARD_TONES[key];
+  return { solid: t.solid, onSolid: t.onSolid, soft: soft(t.solid, 0.13), word: key };
 }
 
 export function zoneTone(z: ZoneClass): string {

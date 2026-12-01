@@ -65,8 +65,10 @@ test('vc12 regression: the same card graded through the live pipeline (evaluateI
   assert.equal(ev.parsed.riderRating, 4.94);
 });
 
-test('vc12 regression: OCR variants of the card (no pickup line, split "Total" label, Lyft unlabelled) grade the same', () => {
-  for (const text of [VC12_TOTAL_LINE_NO_PICKUP, VC12_TOTAL_LABEL_SPLIT, VC12_LYFT_UNLABELLED_TOTAL]) {
+test('vc12 regression: OCR variants of the card (split "Total" label, Lyft unlabelled) grade the same', () => {
+  // vc18 (owner's order): the no-pickup-line variant is no longer filled in from Uber's
+  // aggregate line; it is covered by the test below.
+  for (const text of [VC12_TOTAL_LABEL_SPLIT, VC12_LYFT_UNLABELLED_TOTAL]) {
     const p = parseCard(card(text));
     assert.equal(p.totalMin, 22, text);
     assert.equal(p.totalMi, 7.8, text);
@@ -79,6 +81,20 @@ test('vc12 regression: OCR variants of the card (no pickup line, split "Total" l
     assert.equal(g.netPerMile, 0.74, text);
     assert.equal(g.verdict, 'BAD', text);
   }
+});
+
+test('vc12 → vc18: pickup line unread → the aggregate is not used; graded on the trip, ≈, "Pickup not read"', () => {
+  const p = parseCard(card(VC12_TOTAL_LINE_NO_PICKUP));
+  assert.equal(p.pickupMin, null);
+  assert.equal(p.pickupMi, null);
+  assert.equal(p.tripMin, 17);
+  assert.equal(p.tripMi, 6.7);
+  assert.equal(p.totalMin, null, 'Uber\'s "22 min / 7.8 mi" is never an input');
+  assert.equal(p.totalMi, null);
+  const g = gradeOffer(p, DEFAULT_GRADING, DEFAULT_ZONES);
+  assert.equal(g.totalMin, 17);
+  assert.equal(g.totalMi, 6.7);
+  assert.ok(g.flags.includes('Pickup not read'));
 });
 
 test('vc12: cards without a total line still add pickup + trip', () => {

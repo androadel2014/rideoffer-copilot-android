@@ -6,6 +6,7 @@ import { useStore } from '../../state/createStore';
 import { appStore } from '../../state/appStore';
 import { costStore, learnedBasis } from '../../state/costStore';
 import { rateText } from '../../state/costCard';
+import { displayPerHour, extrasFromRecord } from '../../state/verdictCard';
 import { settingsStore } from '../../state/settingsStore';
 import { refreshOverlayPermission, startWatching, stopWatching } from '../../state/watchController';
 import {
@@ -159,20 +160,15 @@ export function WatchScreen() {
             <VerdictPanel
               size="hero"
               verdict={lastOffer.verdict}
-              netPerHour={lastOffer.netPerHour}
+              netPerHour={displayPerHour(lastOffer.netPerHour, lastOffer.net, lastOffer.effMin)}
               netPerMile={lastOffer.netPerMile}
-              grossPerHour={lastOffer.grossPerHour}
+              grossPerHour={displayPerHour(lastOffer.grossPerHour, lastOffer.total, lastOffer.effMin)}
               grossPerMile={lastOffer.grossPerMile}
               hourEstimated={recordTimeEstimated(lastOffer)}
               reason={lastOffer.reason}
               rating={lastOffer.riderRating != null ? `★ ${fmtRating(lastOffer.riderRating, lf)}` : null}
-              meta={[
-                fmtMoney(lastOffer.total ?? lastOffer.fare, lf),
-                lastOffer.totalMi != null ? `${fmtMi(lastOffer.totalMi, lf)}` : null,
-                lastOffer.totalMin != null ? `${fmtMin(lastOffer.totalMin)} total` : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+              // vc18: the same rows the overlay showed for this offer.
+              extras={extrasFromRecord(lastOffer, recordTimeEstimated(lastOffer), lf)}
               fmt={lf}
             >
               <View style={styles.offerFoot}>

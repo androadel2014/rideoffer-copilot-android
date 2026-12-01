@@ -35,7 +35,9 @@ const VC14_LOGIC: Record<string, string> = {
   'src/engine/evaluate.ts': '365c14ce7366f4d206950495eed27a9685d4acb79ed33706a192c63bd5716ea3',
   'src/engine/grading.ts': 'f050e8aae78ead3fd0c57b22eabb29cc82ef4ddffb033c9b84cadd6c857262ea',
   'src/engine/market.ts': '1c87a4467e9cc9d3ac4b6f8ba2dbd12694e0d32ec84137e35cf0ce94b3b872b9',
-  'src/engine/overlay.ts': '10961079b71ca4f879b5f8a226cd486724cde870f8cfc9189fa6d9e5e76356da',
+  // vc18: overlay.ts deliberately changed (display only: a stored x.5 $/hr is shown from the
+  // unrounded figure, so $15.49/hr reads $15/hr like the reason line). Grading untouched.
+  'src/engine/overlay.ts': 'a246c2c6265df53a9a28b135327782e79083d401183a39f293c4a73899cf0763',
   'src/engine/records.ts': '6ff9e2a6d9f9bea65e9ceb6241c9a918491b37e6501f0ab0aff44a346297d9c1',
   'src/engine/types.ts': '291418e242748875e64163830c7ee3a2c8d09824bdbe636e7ffb73672ec63cc2',
   'src/engine/waitTracker.ts': '25735c7fbefe5f83d760d00d1260638c33bbbedfde09e464161600445006ceeb',
@@ -47,16 +49,22 @@ const VC14_LOGIC: Record<string, string> = {
   'src/net/transport.ts': 'a47b393b9fd99334195649a66f86e6c4a2609a6fdb327786dddb52444731b607',
   'src/ocr/locale.ts': 'd6c54a7a36a22b4a888c4b558ab50d16ace9d48517f4a6c23fadd37e50f6c81b',
   // vc16: parser.ts deliberately changed (delivery / catering offers, Defect C).
-  'src/ocr/parser.ts': '5817c6848eda3a3eae8dbad622a803c5f33b1661722fa3e40908ed32dd231b8f',
+  // vc18: parser.ts deliberately changed again (Trip Radar segment layout: header = total).
+  'src/ocr/parser.ts': '4764044e0d0afa3561407eac5529067eb1f3dba639fd050f868a0d9b02e7dbfc',
   'src/privacy/sanitize.ts': '5fe7f2a374c946f48f93eb69f5a94fe254de6a0d6878df128bea4383c394454b',
   'src/state/appStore.ts': 'ec86f2d9da1032cfaa21a88a99254912c2d623aa4be984c72c51c97de93ae83c',
   'src/state/costCard.ts': '8feac9f331f4bedf59323fa605fe41f07c2779850caeab3df7cf6a42a008f153',
   'src/state/costStore.ts': 'd58d44c7d5fd38c209c42948a496fbbd2eb0c1370b18aa6f992c7075a05c6cbd',
   'src/state/createStore.ts': '647c19ea75f14a25f565796b737cac79ea630c2e795889413fc52e1c836fcea6',
-  'src/state/grossNet.ts': 'e9aba3282af6dfeb2186a66b063079347baf2b3d8b1228d2c40d0ba280d726b7',
+  // vc18: grossNet.ts deliberately changed (same display-only $/hr fix for GROSS / HOUR).
+  'src/state/grossNet.ts': '1afcac0e213d539c343c5f3c31bb4d09f5fc24c00f1c21ebcacd647d6d00d0a0',
   'src/state/settingsStore.ts': 'b8d0ec234ab90a34b573a2a21baaca710b52c3d17a0b86cbb38a6ad1522fb807',
   // vc17: deliberately changed (hourly figures marked ≈ when the total time was not fully read).
-  'src/state/watchController.ts': '87398695acea7cedbfb0467c13dcdc31f7b220f73eaccad55e096d1bdaf38c44',
+  // vc18: watchController.ts deliberately changed (design pass: the overlay payload carries
+  // the shared card rows and colours from verdictCard.ts). Display only.
+  'src/state/watchController.ts': '1edf8ebf9bfe2ac2eb7fe3e50babd158a490846b1eb498f6b3298ef30d638d4c',
+  // vc18: new display-only module, the one description of the verdict card.
+  'src/state/verdictCard.ts': 'f9dac2b8bce7cbd85e63c17f2eb747f0d1de72f732616d630d40350c3fb13d4d',
   'src/sync/payload.ts': '640f3160252a6997a770480a21ff1186d2f32d1bc11cbc4d769a7248fdd736b7',
   'src/sync/syncService.ts': 'f7c876b96f8fff087b00deb929499d66f75430b59ecab16b24c94952006e4a91',
 };
@@ -103,7 +111,8 @@ test('vc15 overlay: redesigned card still reads every payload field and keeps th
     assert.match(ov, new RegExp(`p\\["${k}"\\]`), `payload field ${k}`);
   }
   // Verdict band reserves room for the 48 dp ✕ handle window at its right end.
-  assert.match(ov, /setPadding\(dp\(20\), dp\(8\), dp\(68\), dp\(8\)\)/);
+  // (vc18 design pass: taller band for the bigger verdict word and its reason line.)
+  assert.match(ov, /setPadding\(dp\(20\), dp\(14\), dp\(68\), dp\(16\)\)/);
   assert.match(ov, /minimumHeight = dp\(64\)/);
   // Mechanics unchanged.
   assert.match(ov, /FLAG_NOT_FOCUSABLE or\s+WindowManager\.LayoutParams\.FLAG_NOT_TOUCHABLE/);

@@ -3,7 +3,8 @@ import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-na
 import { formatPerHour, formatPerMile } from '../../engine/grading';
 import { US_FORMAT, type MoneyFormat } from '../../engine/market';
 import type { Verdict } from '../../engine/types';
-import { color, font, NUMERIC_FAMILY, radius, space, verdictTone } from './tokens';
+import type { CardExtras } from '../../state/verdictCard';
+import { card, color, font, NUMERIC_FAMILY, radius, space, verdictTone } from './tokens';
 
 // ---------------------------------------------------------------------------------------
 // Verdict
@@ -21,12 +22,16 @@ export function VerdictTag({ verdict, size = 'md' }: { verdict: Verdict | null |
 }
 
 /**
- * The verdict block: the in-app twin of the on-screen overlay card (vc17 layout, same as
- * the overlay). A solid band carries the verdict word (and rider rating). Below it the
- * hourly rate in BOTH forms, side by side and equally prominent: GROSS / HOUR (fare ÷
- * total time) and NET / HOUR (after car cost). Under each, as the secondary row, the
- * per-mile figure of the same kind (left column all gross, right column all net). Then the
- * reason. "≈" marks both hourly figures when the offer's total time was not fully read.
+ * The verdict block: the in-app twin of the on-screen overlay card. vc18 design pass: the
+ * same rows, order, words, colours and type scale as the overlay (both come from
+ * src/state/verdictCard.ts and the `card` tokens):
+ *   1. Verdict band: the verdict word (the biggest element), the one-line reason under it,
+ *      the rider rating at the right.
+ *   2. GROSS / HOUR | NET / HOUR side by side, equally prominent (vc17 layout, approved),
+ *      each with its per-mile figure beneath. "≈" marks both hourly figures when the
+ *      offer's total time was not fully read.
+ *   3. One separated details block: fare, total distance, total time, car cost.
+ *   4. Footnote (which car-cost rate), then warnings only when one was triggered.
  */
 export function VerdictPanel({
   verdict,
@@ -38,6 +43,7 @@ export function VerdictPanel({
   reason,
   meta,
   rating,
+  extras,
   fmt = US_FORMAT,
   size = 'card',
   children,
@@ -51,15 +57,20 @@ export function VerdictPanel({
   /** vc17: the total time was not fully read (see timeIsEstimated / recordTimeEstimated). */
   hourEstimated?: boolean;
   reason?: string | null;
+  /** Used only when no `extras` are given (one line of text in the details block). */
   meta?: string | null;
   rating?: string | null;
+  /** vc18: details rows, warnings, notes and footnote (src/state/verdictCard.ts). */
+  extras?: CardExtras | null;
   fmt?: MoneyFormat;
   size?: 'hero' | 'card' | 'compact';
   children?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
   const t = verdictTone(verdict);
-  const maxSize = size === 'hero' ? 64 : size === 'compact' ? 36 : 48;
+  // hero / card: exactly the overlay's sizes. compact: the same card, scaled down.
+  const k = size === 'compact' ? 0.82 : 1;
+  const maxSize = Math.round(card.heroMax * k);
   const unit = fmt.unit === 'km' ? 'km' : 'mile';
   const approx = (v: string) => (hourEstimated && v !== '—' ? `≈${v}` : v);
   const grossHour = approx(formatPerHour(grossPerHour ?? null, fmt));
@@ -69,19 +80,32 @@ export function VerdictPanel({
   const [rowWidth, setRowWidth] = useState(0);
   const colWidth = rowWidth > 0 ? (rowWidth - space.md * 2 - 1) / 2 : 0;
   const longest = Math.max(grossHour.length, netHour.length, 1);
-  const heroSize = colWidth > 0 ? Math.max(22, Math.min(maxSize, Math.floor(colWidth / (0.55 * longest)))) : maxSize;
+  const heroSize = colWidth > 0 ? Math.max(20, Math.min(maxSize, Math.floor(colWidth / (0.55 * longest)))) : maxSize;
+  const details = extras?.details ?? [];
+  const chips = [
+    ...(extras?.warnings ?? []).slice(0, 3).map((w) => ({ text: `⚠  ${w}`, warn: true })),
+    ...(extras?.notes ?? []).slice(0, 2).map((n) => ({ text: n, warn: false })),
+  ];
   return (
-    <View style={[styles.vp, style]}>
-      <View style={[styles.vpBand, { backgroundColor: t.solid, minHeight: size === 'compact' ? 44 : 56 }]}>
-        <Text style={[font.verdict, { color: t.onSolid, fontSize: size === 'hero' ? 34 : size === 'compact' ? 22 : 28 }]}>{t.word}</Text>
-        <View style={{ flex: 1 }} />
+    <View style={[styles.vp, { borderColor: t.solid }, style]}>
+      <View style={[styles.vpBand, { backgroundColor: t.solid, paddingVertical: 14 * k }]}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={[font.verdict, { color: t.onSolid, fontSize: card.verdictSize * k, lineHeight: card.verdictSize * k * 1.05 }]} numberOfLines={1}>
+            {t.word}
+          </Text>
+          {reason ? (
+            <Text style={[styles.vpReason, { color: t.onSolid, fontSize: card.reasonSize * k }]} numberOfLines={2}>
+              {reason}
+            </Text>
+          ) : null}
+        </View>
         {rating ? (
-          <View style={[styles.vpRating, { backgroundColor: 'rgba(0,0,0,0.18)' }]}>
-            <Text style={{ color: t.onSolid, fontFamily: NUMERIC_FAMILY, fontWeight: '700', fontSize: size === 'compact' ? 14 : 17 }}>{rating}</Text>
+          <View style={styles.vpRating}>
+            <Text style={{ color: t.onSolid, fontFamily: NUMERIC_FAMILY, fontWeight: '700', fontSize: card.ratingSize * k }}>{rating}</Text>
           </View>
         ) : null}
       </View>
-      <View style={[styles.vpBody, size === 'compact' && { padding: space.md, paddingTop: space.sm }]}>
+      <View style={[styles.vpBody, size === 'compact' && { paddingHorizontal: space.md }]}>
         <View style={{ flexDirection: 'row' }} onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}>
           <Figure
             label="Gross / hour"
@@ -93,26 +117,56 @@ export function VerdictPanel({
           <View style={styles.vpDivider} />
           <Figure label="Net / hour" value={netHour} subLabel={`Net / ${unit}`} sub={formatPerMile(netPerMile, fmt)} size={heroSize} />
         </View>
-        {reason ? (
-          <Text style={[font.subheading, { marginTop: space.md, fontSize: size === 'compact' ? 15 : 17, lineHeight: 23 }]} numberOfLines={3}>
-            {reason}
+        {details.length > 0 || meta ? (
+          <View style={styles.vpDetails}>
+            {details.length > 0 ? (
+              details.map((r, i) => (
+                <View key={r.label} style={[styles.vpRow, i > 0 && styles.vpRowRule]}>
+                  <View style={styles.vpRowLine}>
+                    <Text style={styles.vpRowLabel} numberOfLines={1}>
+                      {r.label}
+                    </Text>
+                    <Text style={styles.vpRowValue} numberOfLines={1}>
+                      {r.value}
+                    </Text>
+                  </View>
+                  {r.note ? (
+                    <Text style={styles.vpNote} numberOfLines={2}>
+                      {r.note}
+                    </Text>
+                  ) : null}
+                </View>
+              ))
+            ) : (
+              <Text style={[styles.vpRowLabel, { paddingVertical: 9 }]}>{meta}</Text>
+            )}
+          </View>
+        ) : null}
+        {extras?.footnote ? (
+          <Text style={styles.vpFootnote} numberOfLines={2}>
+            {extras.footnote}
           </Text>
         ) : null}
-        {meta ? <Text style={[font.caption, { marginTop: space.xxs, color: color.text2 }]}>{meta}</Text> : null}
+        {chips.map((c) => (
+          <Text key={c.text} style={[styles.vpChip, c.warn ? styles.vpChipWarn : styles.vpChipNote]} numberOfLines={2}>
+            {c.text}
+          </Text>
+        ))}
         {children}
       </View>
     </View>
   );
 }
 
+/** One hero column: overline label, the hourly figure, the per-mile figure beneath. */
 function Figure({ label, value, subLabel, sub, size }: { label: string; value: string; subLabel: string; sub: string; size: number }) {
   return (
     <View style={{ flex: 1, minWidth: 0 }}>
-      <Text style={font.overline} numberOfLines={1}>
+      <Text style={[font.overline, styles.vpHeroLabel]} numberOfLines={1}>
         {label}
       </Text>
       <Text
-        style={[styles.vpFigure, { fontSize: size, lineHeight: size * 1.08 }]}
+        style={[styles.vpFigure, { fontSize: size, lineHeight: size * 1.12 }]}
         numberOfLines={1}
         adjustsFontSizeToFit
         minimumFontScale={0.5}
@@ -120,10 +174,8 @@ function Figure({ label, value, subLabel, sub, size }: { label: string; value: s
       >
         {value}
       </Text>
-      <Text style={[font.caption, styles.vpSub]} numberOfLines={1} accessibilityLabel={`${subLabel} ${sub}`}>
-        <Text style={styles.vpSubLabel}>{subLabel.toUpperCase()}</Text>
-        {'  '}
-        <Text style={styles.vpSubValue}>{sub}</Text>
+      <Text style={styles.vpSubValue} numberOfLines={1} accessibilityLabel={`${subLabel} ${sub}`}>
+        {sub}
       </Text>
     </View>
   );
@@ -323,15 +375,26 @@ export function Stars({ rating, label, size = 20 }: { rating: number | null; lab
 
 const styles = StyleSheet.create({
   tag: { borderRadius: radius.xs, alignSelf: 'flex-start' },
-  vp: { borderRadius: radius.lg, overflow: 'hidden', backgroundColor: color.layer1 },
-  vpBand: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg, gap: space.sm },
-  vpRating: { borderRadius: radius.xs, paddingHorizontal: space.xs, paddingVertical: 3 },
-  vpBody: { padding: space.lg, paddingTop: space.md },
-  vpDivider: { width: StyleSheet.hairlineWidth, backgroundColor: color.stroke, marginHorizontal: space.md },
-  vpFigure: { fontFamily: NUMERIC_FAMILY, fontWeight: '700', color: color.text, letterSpacing: -1, fontVariant: ['tabular-nums'], includeFontPadding: false, marginTop: 2 },
-  vpSub: { marginTop: space.xxs, color: color.text2 },
-  vpSubLabel: { fontSize: 11.5, fontWeight: '700', letterSpacing: 1.1, color: color.text3 },
-  vpSubValue: { fontFamily: NUMERIC_FAMILY, fontSize: 17, fontWeight: '700', color: color.text2, fontVariant: ['tabular-nums'] },
+  vp: { borderRadius: card.radius, overflow: 'hidden', backgroundColor: card.surface, borderWidth: card.stroke },
+  vpBand: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: card.padH, gap: space.sm },
+  vpReason: { fontSize: card.reasonSize, fontWeight: '700', opacity: 0.84, marginTop: 4, lineHeight: 20 },
+  vpRating: { borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: 'rgba(0,0,0,0.16)' },
+  vpBody: { paddingHorizontal: card.padH, paddingTop: space.md, paddingBottom: 18 },
+  vpDivider: { width: 1, backgroundColor: card.hair, marginHorizontal: space.md },
+  vpHeroLabel: { fontSize: card.heroLabelSize, color: card.ink3 },
+  vpFigure: { fontFamily: NUMERIC_FAMILY, fontWeight: '700', color: color.text, letterSpacing: -0.5, fontVariant: ['tabular-nums'], includeFontPadding: false, marginTop: 2 },
+  vpSubValue: { fontFamily: NUMERIC_FAMILY, fontSize: card.perMileSize, fontWeight: '700', color: card.ink2, fontVariant: ['tabular-nums'], marginTop: 4 },
+  vpDetails: { marginTop: space.md, backgroundColor: card.inset, borderRadius: card.insetRadius, paddingHorizontal: space.md, paddingVertical: 4 },
+  vpRow: { paddingVertical: 9 },
+  vpRowRule: { borderTopWidth: 1, borderTopColor: card.hair },
+  vpRowLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  vpRowLabel: { flex: 1, fontSize: card.rowLabelSize, fontWeight: '500', color: card.ink2 },
+  vpRowValue: { fontFamily: NUMERIC_FAMILY, fontSize: card.rowValueSize, fontWeight: '700', color: color.text, fontVariant: ['tabular-nums'] },
+  vpNote: { fontSize: card.noteSize, fontWeight: '500', color: card.ink3, marginTop: 3, lineHeight: 17 },
+  vpFootnote: { fontSize: card.noteSize, fontWeight: '500', color: card.ink3, marginTop: space.xs, paddingHorizontal: 4, lineHeight: 17 },
+  vpChip: { marginTop: 10, borderRadius: card.chipRadius, paddingHorizontal: 14, paddingVertical: 9, fontWeight: '700', overflow: 'hidden' },
+  vpChipWarn: { backgroundColor: card.warnSoft, color: card.warn, fontSize: card.chipSize },
+  vpChipNote: { backgroundColor: card.noteSoft, color: card.ink2, fontSize: 14 },
   tile: { flex: 1, minWidth: 0, backgroundColor: color.layer1, borderRadius: radius.md, padding: space.md },
   mixBar: { flexDirection: 'row', height: 6, borderRadius: 3, overflow: 'hidden', marginTop: space.md, gap: 2 },
   kv: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 56, paddingVertical: space.sm, paddingHorizontal: space.lg },
