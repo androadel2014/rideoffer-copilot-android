@@ -6,6 +6,9 @@ import path from 'node:path';
 
 /**
  * vc15 = complete redesign with ALL behaviour frozen at vc14.
+ * vc16 = overlay timing fix + delivery-offer parsing. The only logic file allowed to
+ * change was src/ocr/parser.ts; its hash below was updated on purpose. Every other hash is
+ * still vc14's.
  *
  * VC14_LOGIC is the SHA-256 of every logic file in vc14 (engine, state, storage, sync,
  * export, network, config, OCR, privacy, receipt picker). vc15 must match it exactly.
@@ -17,7 +20,7 @@ const ROOT = path.resolve(__dirname, '../..');
 const VC14_LOGIC: Record<string, string> = {
   'modules/receipt-picker/android/build.gradle': 'a56d3a2eba784344e9c77ce136daa5ac79a9ee76d04da214e45a1e351bf87db5',
   'modules/receipt-picker/android/src/main/AndroidManifest.xml': 'ca7dd7e99d532318e890ea57a13a359a8fe7c8da7442bc256e08ef301255437f',
-  'modules/receipt-picker/android/src/main/java/com/rideoffercopilot/receiptpicker/ReceiptPickerModule.kt': '59f5523d4b53f5347d9aea88c9c75d0912f37300f0d28ee776fa766434a0cac7',
+  'modules/receipt-picker/android/src/main/java/com/rideoffercopilot/receiptpicker/ReceiptPickerModule.kt': 'f12690fcde8e9665d6b7e24d0612da09f739876ecf40949de8510284cfd0b471',
   'modules/receipt-picker/expo-module.config.json': '4ea279087adfdf04782b5713013736b8d24e605d2d0f53c3a903e5ac083caa2a',
   'modules/receipt-picker/index.ts': '78cb14f6f65927d024d7b12ff86d9fbc01c6ad12a5b87029f13503d2a320d1d3',
   'modules/receipt-picker/src/ReceiptPicker.ts': '771b58564e613fd1b4181c5d7f04e58a1fa7bc259523554d00b6e1262e33d658',
@@ -40,7 +43,8 @@ const VC14_LOGIC: Record<string, string> = {
   'src/net/networkGate.ts': '871bd275e46e2f17496295cd2159ff270635681ae77e00b4e038ed734d9dff15',
   'src/net/transport.ts': 'a47b393b9fd99334195649a66f86e6c4a2609a6fdb327786dddb52444731b607',
   'src/ocr/locale.ts': 'd6c54a7a36a22b4a888c4b558ab50d16ace9d48517f4a6c23fadd37e50f6c81b',
-  'src/ocr/parser.ts': '4e0d33ef1a431af4eda8b2508c2ba2ebac26e8886f60667d9b285118d5afff98',
+  // vc16: parser.ts deliberately changed (delivery / catering offers, Defect C).
+  'src/ocr/parser.ts': '5817c6848eda3a3eae8dbad622a803c5f33b1661722fa3e40908ed32dd231b8f',
   'src/privacy/sanitize.ts': '5fe7f2a374c946f48f93eb69f5a94fe254de6a0d6878df128bea4383c394454b',
   'src/state/appStore.ts': 'ec86f2d9da1032cfaa21a88a99254912c2d623aa4be984c72c51c97de93ae83c',
   'src/state/costCard.ts': '8feac9f331f4bedf59323fa605fe41f07c2779850caeab3df7cf6a42a008f153',

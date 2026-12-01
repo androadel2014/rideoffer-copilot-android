@@ -93,7 +93,12 @@ test('vc13 native: event-driven frames + pixel button locator + single card OCR'
   assert.match(kt('CardLocator.kt'), /fun cardRegion\(b: Bitmap, button: Rect\): Rect/);
 });
 
-test('vc13 native: verdict persists until dismissed; card leaving never clears it', () => {
+// vc16: the vc13 rule "card leaving never clears the verdict" was reversed after device
+// testing (the verdict lingered over other Uber screens). The card leaving now takes the
+// verdict down through OverlayController.cardGone (see tests/v16.test.ts). The assertions
+// below still hold and are unchanged: the capture loop never calls hide()/hideForCard, only
+// previews have the overlay-seconds timer, and ✕ / swipe dismisses.
+test('vc13 native: previews keep their timer, ✕ dismisses, no hide()/hideForCard in the capture loop', () => {
   const fp = kt('FrameProcessor.kt');
   assert.doesNotMatch(fp, /hideForCard|OverlayController\.hide\(/, 'capture loop never hides the verdict');
   const ov = kt('OverlayController.kt');

@@ -267,7 +267,7 @@ export function SettingsScreen() {
           />
         </List>
       </Section>
-      <Text style={[font.caption, { textAlign: 'center', marginTop: space.xxl }]}>RideOffer Copilot 1.5.0 (15) · Not affiliated with Uber or Lyft</Text>
+      <Text style={[font.caption, { textAlign: 'center', marginTop: space.xxl }]}>RideOffer Copilot 1.6.0 (16) · Not affiliated with Uber or Lyft</Text>
     </Page>
   );
 }

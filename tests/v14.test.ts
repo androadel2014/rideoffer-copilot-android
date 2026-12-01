@@ -303,12 +303,11 @@ test('vc14 hard rule: no Accessibility Service anywhere', () => {
   }
 });
 
-// vc15: the version test (the only existing test changed for vc15). It also checks the
-// release workflow's ROC_VERSION_CODE, which overrides the app config on gradle builds.
-test('vc15: versionCode 15, versionName 1.5.0 (app config, gradle default and release workflow)', () => {
+// vc16: the exact version check moved to tests/v16.test.ts (versionCode 16). This only checks
+// the code never goes back below vc15, in all three places that set it.
+test('vc15: versionCode is at least 15 (app config, gradle default and release workflow)', () => {
   const app = JSON.parse(readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
-  assert.equal(app.expo.android.versionCode, 15);
-  assert.equal(app.expo.version, '1.5.0');
-  assert.match(readFileSync(path.join(ROOT, 'plugins/withReleaseSigning.js'), 'utf8'), /\?: "15"/);
-  assert.match(readFileSync(path.join(ROOT, '.github/workflows/release-aab.yml'), 'utf8'), /ROC_VERSION_CODE: "15"/);
+  assert.ok(app.expo.android.versionCode >= 15);
+  assert.match(readFileSync(path.join(ROOT, 'plugins/withReleaseSigning.js'), 'utf8'), /\?: "(1[5-9]|[2-9]\d)"/);
+  assert.match(readFileSync(path.join(ROOT, '.github/workflows/release-aab.yml'), 'utf8'), /ROC_VERSION_CODE: "(1[5-9]|[2-9]\d)"/);
 });

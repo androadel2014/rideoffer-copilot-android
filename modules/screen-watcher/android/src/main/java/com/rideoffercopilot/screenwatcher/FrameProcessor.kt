@@ -31,10 +31,20 @@ import java.util.concurrent.TimeUnit
  *  full-frame OCR at most every 600 ms, static frames skipped, then a crop re-read of the
  *  detected card. vc12 ran ONLY this path, and that was the delay: see README.
  *
- * Card presence: after a card is emitted, a luminance snapshot of its box is compared
- * with every new frame (no OCR). When most of it changes the card has gone, and the next
- * card is treated as new. vc13: this no longer touches the verdict, which stays until the
- * driver dismisses it.
+ * Card presence (vc16): the verdict now follows the offer. The moment the offer leaves
+ * the screen, its verdict is taken down (OverlayController.cardGone), so it never lingers
+ * over other screens (Preferences, the map, a trip). Three signals, fastest first:
+ *  1. Accept/Match button (fast-path cards): the card's own button is looked for on every
+ *     frame by its pixels (no OCR). Missing from its spot for GONE_BUTTON_FRAMES frames
+ *     (about 120–200 ms) = the card is gone. If our verdict covers that spot, this signal
+ *     abstains instead of guessing.
+ *  2. Pixels: a luminance snapshot of the card's box compared with every frame.
+ *  3. OCR (cards found by the slow path): re-read every ACTIVE_OCR_GAP_MS while the screen
+ *     changes; the card's lines missing twice, or the screen reading as a trip or the
+ *     online/home screen, = gone.
+ * If the same card is found again within a few seconds (e.g. the notification shade was
+ * pulled over it), its verdict is put back (OverlayController.cardBack) unless the driver
+ * closed it.
  *
  * No pixels ever leave this class: only recognized text is emitted, and the frame
  * bitmap is recycled immediately.
@@ -64,12 +74,19 @@ internal class FrameProcessor(
   private var ocrMisses = 0
   private var candidateUntil = 0L
 
+  // vc16: the emitted card's Accept/Match button (fast-path cards), for presence.
+  private var activeButton: Rect? = null
+  private var activeButtonRef: IntArray? = null
+  private var buttonMisses = 0
+
   // vc13 fast path.
   private var lastButton: Rect? = null
   private var lastFastReadAt = 0L
   private var suspendRequested = false
   private var failedButton: Rect? = null
   private var failedAt = 0L
+  // vc16: consecutive failed fast reads of the same button (back off only after several).
+  private var failedReads = 0
 
   /** True while a card is up or arriving: the service handles frames at the fast rate. */
   val fastMode: Boolean
@@ -95,7 +112,10 @@ internal class FrameProcessor(
       val diff = prevThumb?.let { meanAbsDiff(it, thumb) } ?: Double.MAX_VALUE
       prevThumb = thumb
       if (activeSeq != 0L) {
-        if (now - lastOcrAt < ACTIVE_FORCE_OCR_MS) return
+        // vc16: while a card is up, re-check it quickly whenever the screen changes so its
+        // verdict comes down promptly when it goes; a static screen still waits.
+        val gap = if (diff >= STATIC_DIFF) ACTIVE_OCR_GAP_MS else ACTIVE_FORCE_OCR_MS
+        if (now - lastOcrAt < gap) return
       } else {
         val sliding = now < candidateUntil
         if (now - lastOcrAt < (if (sliding) SLIDING_OCR_GAP_MS else SLOW_OCR_GAP_MS)) return
@@ -107,11 +127,15 @@ internal class FrameProcessor(
       val lines = visible(toLines(text, 0, 0))
 
       val card = OfferDetector.detect(lines, frame.width, frame.height)
+      val state = if (card != null) "offer" else OfferDetector.classifyState(lines)
       if (card != null) {
-        onCardDetected(frame, card, lines, now, fromFast = false)
+        onCardDetected(frame, card, lines, now, fromFast = false, button = null)
       } else {
         val r = activeRect
-        if (activeSeq != 0L && r != null) {
+        if (activeSeq != 0L && (state == "trip" || state == "idle")) {
+          // vc16: the driver app moved on to a trip or the online/home screen.
+          endCard()
+        } else if (activeSeq != 0L && r != null) {
           // Fare may be under our overlay: track the card by its lower part.
           if (OfferDetector.stillShowsCard(lines, r)) ocrMisses = 0 else if (++ocrMisses >= 2) endCard()
         } else if (OfferDetector.looksPartial(lines)) {
@@ -123,7 +147,7 @@ internal class FrameProcessor(
         }
       }
 
-      updateState(if (card != null) "offer" else OfferDetector.classifyState(lines))
+      updateState(state)
     } finally {
       try { frame.recycle() } catch (_: Throwable) {}
     }
@@ -142,6 +166,29 @@ internal class FrameProcessor(
   private fun fastPath(frame: Bitmap, now: Long, contentChanged: Boolean): Boolean {
     val ex = overlayRectInCapture()
     val btn = CardLocator.findAcceptButton(frame, ex)
+    val tol = (frame.height * 0.006f).toInt().coerceAtLeast(3)
+
+    // vc16 presence: is the emitted card's own button still where it was?
+    val ab = activeButton
+    if (activeSeq != 0L && ab != null) {
+      val seen = btn != null && Math.abs(ab.top - btn.top) <= tol * 2 && Math.abs(ab.bottom - btn.bottom) <= tol * 2
+      // Our own verdict over that spot hides the button: abstain rather than guess.
+      val covered = ex != null && Rect.intersects(ex, ab)
+      if (seen) {
+        buttonMisses = 0
+        // Follow the countdown fill: compare each frame with the last one the button was
+        // seen in, not with the moment the card was emitted.
+        trackButton(frame, btn as Rect)
+      } else if (!covered) {
+        buttonMisses++
+        // Frames only arrive while the screen changes, so a second frame may never come
+        // once the next screen is static: if the button's own pixels are clearly different
+        // now, one frame is enough.
+        val repainted = buttonChangedFraction(frame) >= GONE_FRACTION
+        if (buttonMisses >= GONE_BUTTON_FRAMES || repainted) endCard()
+      }
+    }
+
     if (btn == null) {
       lastButton = null
       if (suspendRequested) {
@@ -152,7 +199,6 @@ internal class FrameProcessor(
     }
     val prev = lastButton
     lastButton = btn
-    val tol = (frame.height * 0.006f).toInt().coerceAtLeast(3)
     val stable = prev != null && Math.abs(prev.top - btn.top) <= tol && Math.abs(prev.bottom - btn.bottom) <= tol
     if (!stable) {
       // The card is still sliding in: read it as soon as it settles (next frame or two).
@@ -162,9 +208,12 @@ internal class FrameProcessor(
     // The emitted card is still up and unchanged: nothing to read.
     if (activeSeq != 0L && !contentChanged) return true
     if (now - lastFastReadAt < FAST_RETRY_MS) return true
-    // A coloured bar that is not a request (e.g. an in-trip slider): leave it to the slow path.
+    // A coloured bar that is not a request (e.g. an in-trip slider): leave it to the slow
+    // path. vc16: only after FAST_FAILS_BEFORE_BACKOFF failed reads in a row; one failed
+    // read is usually a card whose text is still drawing, and backing off then cost 3 s.
     val fb = failedButton
-    if (fb != null && now - failedAt < FAILED_BACKOFF_MS && Math.abs(fb.top - btn.top) <= tol && Math.abs(fb.bottom - btn.bottom) <= tol) return false
+    if (fb != null && failedReads >= FAST_FAILS_BEFORE_BACKOFF && now - failedAt < FAILED_BACKOFF_MS &&
+      Math.abs(fb.top - btn.top) <= tol && Math.abs(fb.bottom - btn.bottom) <= tol) return false
 
     val region = CardLocator.cardRegion(frame, btn)
     // Our persistent verdict covers part of this card: hide it for one read.
@@ -182,18 +231,22 @@ internal class FrameProcessor(
     lastOcrAt = now
     val lines = readRegion(frame, region)
     val card = if (lines.isEmpty()) null else OfferDetector.detect(lines, frame.width, frame.height)
-    val emitted = card != null && onCardDetected(frame, card, lines, now, fromFast = true)
+    val emitted = card != null && onCardDetected(frame, card, lines, now, fromFast = true, button = btn)
     if (suspendRequested) {
       suspendRequested = false
       // A new verdict replaces the hidden one; otherwise put it back.
       if (!emitted) OverlayController.resumeAfterRead()
     }
     if (card == null) {
+      val same = failedButton?.let { Math.abs(it.top - btn.top) <= tol && Math.abs(it.bottom - btn.bottom) <= tol } ?: false
+      failedReads = if (same) failedReads + 1 else 1
       failedButton = Rect(btn)
       failedAt = now
-      return false
+      // Keep trying the fast path (FAST_RETRY_MS) until the back-off threshold is reached.
+      return failedReads < FAST_FAILS_BEFORE_BACKOFF
     }
     failedButton = null
+    failedReads = 0
     updateState("offer")
     return true
   }
@@ -217,14 +270,22 @@ internal class FrameProcessor(
   // --- Card emission ----------------------------------------------------------------------
 
   /** Returns true when the card was emitted to JS as a new card. */
-  private fun onCardDetected(frame: Bitmap, card: DetectedCard, lines: List<OcrLine>, now: Long, fromFast: Boolean): Boolean {
+  private fun onCardDetected(frame: Bitmap, card: DetectedCard, lines: List<OcrLine>, now: Long, fromFast: Boolean, button: Rect?): Boolean {
     candidateUntil = 0L
     ocrMisses = 0
     lastCardSeenAt = now
     val sameCard = (card.fareKey == lastFareKey && now - lastEmitAt < SAME_CARD_WINDOW_MS) || card.signature == lastSignature
     if (sameCard) {
       // A re-read of the card we already emitted: track it again, never re-emit it.
-      if (activeSeq == 0L && lastEmittedSeq != 0L) activeSeq = lastEmittedSeq
+      if (activeSeq == 0L && lastEmittedSeq != 0L) {
+        activeSeq = lastEmittedSeq
+        CardPresence.resume(lastEmittedSeq)
+        // vc16: it was taken for gone too early (e.g. the shade covered it): put its
+        // verdict back, unless the driver closed it.
+        OverlayController.cardBack(lastEmittedSeq)
+      }
+      if (button != null) trackButton(frame, button)
+      buttonMisses = 0
       val r = Rect(card.rect)
       if (r.intersect(0, 0, frame.width, frame.height)) {
         activeRect = r
@@ -237,6 +298,11 @@ internal class FrameProcessor(
     if (ok) {
       lastEmitAt = now
       lastFareKey = card.fareKey
+      if (button != null) trackButton(frame, button) else {
+        activeButton = null
+        activeButtonRef = null
+      }
+      buttonMisses = 0
     }
     lastSignature = card.signature
     return ok
@@ -345,16 +411,48 @@ internal class FrameProcessor(
 
   // --- Card presence ----------------------------------------------------------------------
 
-  /** The card left the screen. The verdict stays (vc13); the next card is treated as new. */
+  /**
+   * The card left the screen. vc16: its verdict is taken down now (it no longer stays, as
+   * it did in vc13–vc15). The next card is treated as new.
+   */
   private fun endCard() {
     val seq = activeSeq
     activeSeq = 0L
     activeRect = null
     activeRef = null
+    activeButton = null
+    activeButtonRef = null
+    buttonMisses = 0
     ocrMisses = 0
     CardPresence.end(seq)
+    OverlayController.cardGone(seq)
     lastSignature = null
     lastOcrAt = 0L
+  }
+
+  /** vc16: remember the emitted card's button and a luminance snapshot of it. */
+  private fun trackButton(frame: Bitmap, button: Rect) {
+    val r = Rect(button)
+    if (!r.intersect(0, 0, frame.width, frame.height)) return
+    activeButton = r
+    activeButtonRef = IntArray(BTN_COLS * BTN_ROWS) { i ->
+      val x = (r.left + ((i % BTN_COLS) + 0.5f) * r.width() / BTN_COLS).toInt().coerceIn(0, frame.width - 1)
+      val y = (r.top + ((i / BTN_COLS) + 0.5f) * r.height() / BTN_ROWS).toInt().coerceIn(0, frame.height - 1)
+      lum(frame, x, y)
+    }
+  }
+
+  /** vc16: share of the button's snapshot that looks different in this frame (0 when unknown). */
+  private fun buttonChangedFraction(b: Bitmap): Double {
+    val r = activeButton ?: return 0.0
+    val ref = activeButtonRef ?: return 0.0
+    var changed = 0
+    for (i in ref.indices) {
+      val x = (r.left + ((i % BTN_COLS) + 0.5f) * r.width() / BTN_COLS).toInt().coerceIn(0, b.width - 1)
+      val y = (r.top + ((i / BTN_COLS) + 0.5f) * r.height() / BTN_ROWS).toInt().coerceIn(0, b.height - 1)
+      if (Math.abs(lum(b, x, y) - ref[i]) > CELL_CHANGE) changed++
+    }
+    return changed.toDouble() / ref.size
   }
 
   /** Grid point (x, y) of sample i inside box r. */
@@ -477,6 +575,12 @@ internal class FrameProcessor(
     private const val SLIDING_OCR_GAP_MS = 150L
     // Card presence
     private const val ACTIVE_FORCE_OCR_MS = 3_000L
+    // vc16: slow-path cards are re-checked this often while the screen changes.
+    private const val ACTIVE_OCR_GAP_MS = 350L
+    // vc16: the card's button missing from its spot this many frames in a row = gone.
+    private const val GONE_BUTTON_FRAMES = 2
+    private const val BTN_COLS = 16
+    private const val BTN_ROWS = 3
     private const val CANDIDATE_MS = 2_000L
     private const val GRID_COLS = 12
     private const val GRID_ROWS = 16
@@ -484,8 +588,9 @@ internal class FrameProcessor(
     private const val GONE_FRACTION = 0.5
     private const val CONTENT_CHANGE = 0.15
     private const val MIN_VALID_CELLS = 24
-    // vc13 fast path
-    private const val FAST_RETRY_MS = 500L
+    // vc13 fast path (vc16: retry sooner after a failed read, back off only after 3)
+    private const val FAST_RETRY_MS = 150L
+    private const val FAST_FAILS_BEFORE_BACKOFF = 3
     private const val SUSPEND_SETTLE_MS = 90L
     private const val FAILED_BACKOFF_MS = 3_000L
   }

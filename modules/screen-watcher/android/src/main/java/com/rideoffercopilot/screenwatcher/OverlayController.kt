@@ -34,9 +34,17 @@ import androidx.core.widget.TextViewCompat
  * - The only touchable part is a small ✕ handle in a separate 48 dp window at the
  *   verdict's top-right corner: tap it to close the verdict, or drag it sideways to swipe
  *   the verdict away. Everything else passes through to the driver app.
- * - PERSISTENT. A live verdict (with cardSeq) stays until the driver closes it or a newer
- *   card's verdict replaces it. Accepting, declining or the request timing out does not
- *   clear it. Previews from the app (no cardSeq) keep the overlay-seconds timer.
+ * - vc16: FOLLOWS THE OFFER. A live verdict (with cardSeq) stays while its offer is on
+ *   screen and is taken down the moment the capture loop sees the offer leave
+ *   (cardGone), whether accepted, declined, timed out or replaced by another Uber screen.
+ *   The driver can still close it early with ✕. If the same offer is seen again within
+ *   PARK_MS (e.g. the notification shade covered it), cardBack puts it back unless the
+ *   driver closed it. A safety cap (MAX_LIVE_MS) takes down any live verdict that somehow
+ *   outlives its offer. (vc13–vc15 kept the verdict until the driver dismissed it; device
+ *   testing showed it lingering over other Uber screens.) Previews from the app (no
+ *   cardSeq) keep the overlay-seconds timer.
+ * - vc16: drawn at full opacity at once (no fade-in), and the ✕ handle is never shown
+ *   without its verdict.
  * - Per-card identity: a verdict for a card older than the newest emitted card is never
  *   drawn (CardPresence.isLatest).
  * - Shows NET $/hr and $/mi (big) with GROSS $/hr and $/mi beneath each, plus the rider
@@ -54,6 +62,19 @@ internal object OverlayController {
   private var windowManager: WindowManager? = null
   private val hideRunnable = Runnable { hideNow() }
   private val clearRectRunnable = Runnable { screenRect = null }
+  // vc16: safety cap for a live verdict whose offer was never seen leaving.
+  private val liveCapRunnable = Runnable { clearParked(); hideNow() }
+
+  // vc16: the live verdict on screen (to park it when its offer leaves) and the parked one.
+  private var shownPayload: Map<String, Any?>? = null
+  private var shownCtx: Context? = null
+  private var parkedPayload: Map<String, Any?>? = null
+  private var parkedCtx: Context? = null
+  private var parkedSeq = 0L
+  private var parkedAt = 0L
+
+  // vc16: the ✕ handle, deferred while the verdict is hidden for a read.
+  private var pendingHandle: (() -> Unit)? = null
 
   /** cardSeq of the verdict on screen; 0 for a preview or when nothing is shown. */
   private var shownSeq = 0L
@@ -83,12 +104,19 @@ internal object OverlayController {
     val seq = (p["cardSeq"] as? Number)?.toLong() ?: 0L
     // Per-card identity: a verdict for an older card never replaces a newer card's verdict.
     if (seq != 0L && !CardPresence.isLatest(seq)) return false
+    // vc16: the offer already left before its verdict was ready (fast decline, slow read):
+    // never draw it over whatever screen is up now. Park it in case the offer comes back.
+    if (seq != 0L && !CardPresence.isOnScreen(seq)) {
+      main.post { park(ctx.applicationContext, p, seq) }
+      return false
+    }
     if (Looper.myLooper() != Looper.getMainLooper()) {
       main.post { show(ctx, p) }
       return true
     }
     return try {
       hideNow()
+      if (seq != parkedSeq) clearParked()
       main.removeCallbacks(clearRectRunnable)
       val wm = ctx.getSystemService(WindowManager::class.java) ?: return false
       val density = ctx.resources.displayMetrics.density
@@ -301,20 +329,30 @@ internal object OverlayController {
         Rect(0, dp(40), screenW, dp(56) + dp(430))
       }
 
-      root.alpha = 0f
+      // vc16: full opacity at once. The 140 ms fade-in made the verdict feel late.
       wm.addView(root, params)
-      root.animate().alpha(1f).setDuration(140).start()
       view = root
       windowManager = wm
       rootParams = params
       shownSeq = seq
+      shownPayload = if (seq != 0L) p else null
+      shownCtx = if (seq != 0L) ctx.applicationContext else null
       root.post {
         if (view !== root) return@post
         try {
           val loc = IntArray(2)
           root.getLocationOnScreen(loc)
-          screenRect = Rect(loc[0], loc[1] - dp(8), loc[0] + root.width, loc[1] + root.height + dp(8))
-          addHandle(ctx, wm, root, loc, bg, fg, density)
+          val r = Rect(loc[0], loc[1] - dp(8), loc[0] + root.width, loc[1] + root.height + dp(8))
+          val add = { addHandle(ctx, wm, root, loc, bg, fg, density) }
+          if (suspended) {
+            // vc16: hidden for a read before its layout finished. Adding the ✕ now would
+            // leave a lone ✕ on screen with no verdict; add it when the verdict comes back.
+            savedRect = r
+            pendingHandle = add
+          } else {
+            screenRect = r
+            add()
+          }
         } catch (_: Throwable) {}
       }
 
@@ -322,9 +360,11 @@ internal object OverlayController {
         // Previews (Try the grader, Settings): unchanged, auto-dismiss after the overlay seconds.
         val duration = ((p["durationMs"] as? Number)?.toLong() ?: 6000L).coerceIn(1500L, 30000L)
         main.postDelayed(hideRunnable, duration)
+      } else {
+        // vc16: a live verdict comes down when its offer leaves (cardGone). This cap only
+        // catches an offer that was never seen leaving.
+        main.postDelayed(liveCapRunnable, MAX_LIVE_MS)
       }
-      // vc13: a live verdict has no timer. It stays until the driver closes it or a newer
-      // card's verdict replaces it.
       true
     } catch (t: Throwable) {
       hideNow()
@@ -338,6 +378,52 @@ internal object OverlayController {
     } else {
       hideNow()
     }
+  }
+
+  /**
+   * vc16: the offer with this cardSeq left the screen. Its verdict is taken down at once
+   * (front of the main queue) and parked for PARK_MS in case the same offer is seen again.
+   * Called from the capture thread. A verdict for another card is not touched.
+   */
+  fun cardGone(seq: Long) {
+    if (seq == 0L) return
+    main.postAtFrontOfQueue {
+      if (shownSeq != seq || view == null) return@postAtFrontOfQueue
+      val p = shownPayload
+      val c = shownCtx
+      hideNow()
+      if (p != null && c != null) park(c, p, seq)
+    }
+  }
+
+  private fun park(ctx: Context, p: Map<String, Any?>, seq: Long) {
+    parkedPayload = p
+    parkedCtx = ctx
+    parkedSeq = seq
+    parkedAt = SystemClock.elapsedRealtime()
+  }
+
+  /**
+   * vc16: the same offer is on screen again shortly after cardGone (e.g. the notification
+   * shade was pulled over it): put its verdict back. Never after the driver closed it,
+   * after PARK_MS, or if a newer card has been emitted since.
+   */
+  fun cardBack(seq: Long) {
+    if (seq == 0L) return
+    main.post {
+      val p = parkedPayload ?: return@post
+      val c = parkedCtx ?: return@post
+      val fresh = parkedSeq == seq && SystemClock.elapsedRealtime() - parkedAt <= PARK_MS
+      clearParked()
+      if (fresh && view == null && CardPresence.isLatest(seq) && CardPresence.isOnScreen(seq)) show(c, p)
+    }
+  }
+
+  private fun clearParked() {
+    parkedPayload = null
+    parkedCtx = null
+    parkedSeq = 0L
+    parkedAt = 0L
   }
 
   /**
@@ -374,6 +460,10 @@ internal object OverlayController {
     handle?.visibility = View.VISIBLE
     if (view != null) screenRect = savedRect
     savedRect = null
+    // vc16: the ✕ deferred while the verdict was hidden for a read.
+    val ph = pendingHandle
+    pendingHandle = null
+    if (view != null && handle == null && ph != null) try { ph() } catch (_: Throwable) {}
   }
 
   /**
@@ -454,6 +544,7 @@ internal object OverlayController {
 
   /** The driver closed or swiped the verdict away. */
   private fun dismissByDriver() {
+    clearParked() // vc16: a verdict the driver closed never comes back
     hideNow()
   }
 
@@ -471,6 +562,10 @@ internal object OverlayController {
   private fun hideNow() {
     main.removeCallbacks(hideRunnable)
     main.removeCallbacks(resumeRunnable)
+    main.removeCallbacks(liveCapRunnable)
+    pendingHandle = null
+    shownPayload = null
+    shownCtx = null
     shownSeq = 0L
     suspended = false
     suspendedAt = 0L
@@ -536,6 +631,10 @@ internal object OverlayController {
     }
     return col
   }
+
+  // vc16 timing
+  private const val PARK_MS = 6_000L
+  private const val MAX_LIVE_MS = 90_000L
 
   private fun color(v: Any?, fallback: Int): Int = try {
     (v as? String)?.let { Color.parseColor(it) } ?: fallback

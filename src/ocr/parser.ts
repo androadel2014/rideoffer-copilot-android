@@ -17,6 +17,13 @@ import { detectCurrency, normalizeDecimalCommas, normalizeDigits, scanMoney } fr
  * Every field records which path produced it, and the offer's readPath is "fallback"
  * if any field needed the fallback.
  *
+ * vc16 delivery / catering offers (Uber Eats in the Uber Driver app): the card shows the
+ * whole job only (one time and one distance, e.g. "38 min (15.1 mi) total", "38 min ·
+ * 15.1 mi", or "38 min" and "15.1 mi" on separate rows), a fare that "includes tip"
+ * ("$19.01 Guaranteed (incl. tip)"), an item count and the restaurant. Such a card is
+ * graded on that total, exactly like a ride card's "Total" line, with the same net math.
+ * The place on the card is the restaurant, so it is read as the pickup, not the dropoff.
+ *
  * International cards: Arabic-Indic digits and decimal commas are normalized first,
  * money is read in any known currency (the card's currency is detected), distances in
  * km are converted to miles, and common Arabic unit/keyword spellings are understood.
@@ -73,6 +80,15 @@ export function normalizeLine(s: string): string {
 const SURGE_WORDS =
   /\b(surge|boost|bonus|prime\s*time|incl(?:uded|\.)?|quest|streak|promo|extra|zuschlag|majoration|recargo|tarifa\s+dinámica)\b|مكافأة|مكافاة|زيادة|إضافي|اضافي|شامل/i;
 const NOT_FARE_WORDS = /(\/\s*hr|per\s*hour|\/\s*mi|per\s*mile|\/\s*km|per\s*km|tip|est\.?\s*rate)/i;
+// vc16: "Guaranteed (incl. tip)", "includes expected tip": a note that the fare already
+// contains the tip. It is not a tip amount and not a bonus, so it is ignored when deciding
+// whether a line holds the fare.
+const TIP_NOTE_RE = /\(?\s*(?:guaranteed\s*)?\(?\s*(?:incl(?:\.|uding|udes|ude)?|includes?)\s*(?:expected\s+|est\.?\s+)?tips?\s*\)?|\bguaranteed\b/gi;
+const withoutTipNote = (t: string) => t.replace(TIP_NOTE_RE, ' ');
+// vc16: words that only appear on delivery / catering offers.
+const DELIVERY_RE =
+  /\b(catering|deliver(?:y|ies)|uber\s*eats|\d+\s+items?|order(?:s)?\s+(?:from|at)|guaranteed|incl\.?\s*tip|includes?\s+(?:expected\s+)?tips?|restaurant|pick\s*up\s+(?:from|at))\b/i;
+const DELIVERY_NOISE_RE = /^\d+\s+items?$|guaranteed|incl\.?\s*tip|includes?\s+(?:expected\s+)?tips?|^(?:catering|delivery|deliveries|uber\s*eats)\b/i;
 // Units end at a non-letter instead of \b: \b does not work next to Arabic letters.
 const END = '(?![A-Za-z])';
 const HOUR_UNIT = `(?:hours|hour|hrs|hr|h|std|ساعة|ساعات|ساعه)${END}`;
@@ -95,6 +111,10 @@ const MULTISTOP_RE =
   /\b(\d)\s*stops?\b|multiple stops|multi-?\s*stop|\+\s*\d?\s*stops?\b|includes?\s+(?:a|an|\d)?\s*(?:extra\s+)?stops?\b|additional stops?|with stops?\b/i;
 
 const OFFER_TYPES: Array<{ re: RegExp; label: string; platform: Platform }> = [
+  // vc16: delivery offers in the Uber Driver app (listed first: "Catering · Exclusive" is Catering).
+  { re: /\bcatering\b/i, label: 'Catering', platform: 'uber' },
+  { re: /\buber\s*eats\b/i, label: 'Uber Eats', platform: 'uber' },
+  { re: /\bdeliver(?:y|ies)\b/i, label: 'Delivery', platform: 'unknown' },
   { re: /\buber\s?x\s?share\b/i, label: 'UberX Share', platform: 'uber' },
   { re: /\bcomfort\s+electric\b/i, label: 'Comfort Electric', platform: 'uber' },
   { re: /\buber\s?xl\b/i, label: 'UberXL', platform: 'uber' },
@@ -260,7 +280,8 @@ function readOfferType(text: string): string | null {
 function readFare(lines: Line[]): number | null {
   let best: { value: number; h: number; idx: number } | null = null;
   for (const l of lines) {
-    if (SURGE_WORDS.test(l.text) || NOT_FARE_WORDS.test(l.text)) continue;
+    const words = withoutTipNote(l.text); // vc16: "$19.01 Guaranteed (incl. tip)" is the fare
+    if (SURGE_WORDS.test(words) || NOT_FARE_WORDS.test(words)) continue;
     for (const a of moneyAmounts(l.text)) {
       if (a.plus) continue;
       if (!best || l.h > best.h + 0.005 || (Math.abs(l.h - best.h) <= 0.005 && l.idx < best.idx)) {
@@ -274,10 +295,11 @@ function readFare(lines: Line[]): number | null {
 function readSurge(lines: Line[]): { value: number | null; included: boolean } {
   for (const l of lines) {
     const amounts = moneyAmounts(l.text);
+    const words = withoutTipNote(l.text); // vc16: "incl. tip" is not an included bonus
     const plus = amounts.find((a) => a.plus);
-    if (plus) return { value: plus.value, included: /incl/i.test(l.text) };
-    if (SURGE_WORDS.test(l.text) && amounts.length > 0) {
-      return { value: amounts[0].value, included: /incl/i.test(l.text) };
+    if (plus) return { value: plus.value, included: /incl/i.test(words) };
+    if (SURGE_WORDS.test(words) && amounts.length > 0) {
+      return { value: amounts[0].value, included: /incl/i.test(words) };
     }
   }
   return { value: null, included: false };
@@ -313,6 +335,7 @@ function isAreaLike(text: string): boolean {
   if (/^(trip|pickup|pick up|dropoff|drop off|away|verified|new rider|long trip|exclusive|upfront fare)$/i.test(t)) return false;
   if (TOTAL_WORDS.test(t) && t.split(/\s+/).length <= 2) return false;
   if (readOfferType(t) && t.split(/\s+/).length <= 3) return false;
+  if (DELIVERY_NOISE_RE.test(t)) return false; // vc16: item counts and the incl.-tip note
   return /[A-Za-z\u00C0-\u024F\u0621-\u064A]{3,}/.test(t);
 }
 
@@ -465,6 +488,40 @@ function fallbackRead(lines: Line[]): Extract {
 }
 
 /**
+ * vc16: a delivery card shows the whole job as its only time + distance. When the card
+ * has exactly one metric line and no "Total" line, that line is the total.
+ */
+function markDeliveryTotal(lines: Line[]): void {
+  if (lines.some((l) => l.total && metricPairs(l.text).length > 0)) return;
+  const metric = lines.filter((l) => metricPairs(l.text).length > 0);
+  if (metric.length === 1) metric[0].total = true;
+}
+
+/**
+ * vc16: time and distance on separate rows ("38 min" above "15.1 mi"), as delivery cards
+ * can show them. Returns the pair when the card has no line with both, and exactly one
+ * time-only line and one distance-only line within two rows of each other.
+ */
+function stackedMetric(lines: Line[]): { line: Line; m: Metric } | null {
+  if (lines.some((l) => metricPairs(l.text).length > 0)) return null;
+  const only = (want: 'min' | 'mi') =>
+    lines.filter((l) => {
+      const m = lineMetric(l.text);
+      return m != null && (want === 'min' ? m.min != null && m.mi == null : m.mi != null && m.min == null);
+    });
+  const timeOnly = only('min');
+  const distOnly = only('mi');
+  if (timeOnly.length !== 1 || distOnly.length !== 1) return null;
+  const t = timeOnly[0];
+  const d = distOnly[0];
+  if (Math.abs(t.idx - d.idx) > 2) return null;
+  const min = lineMetric(t.text)?.min ?? null;
+  const mi = lineMetric(d.text)?.mi ?? null;
+  if (min == null || mi == null) return null;
+  return { line: t.idx > d.idx ? t : d, m: { min, mi } };
+}
+
+/**
  * Finds the card's TOTAL line when OCR did not put the word "Total" on it (vc12 fix).
  *
  * The total line is the whole job (pickup + trip) exactly as the card shows it. If it is
@@ -578,6 +635,10 @@ export function parseCard(input: CardInput, opts?: ParseOptions): ParsedOffer {
     cy: l.y + l.h / 2,
     total: TOTAL_WORDS.test(sanitized[idx]),
   }));
+  // vc16: delivery / catering offers show only the whole job.
+  const delivery = DELIVERY_RE.test(lines.map((l) => l.text).join('\n'));
+  if (delivery) markDeliveryTotal(lines);
+  const stacked = delivery ? stackedMetric(lines) : null;
   inferTotalLine(lines);
   const fullText = lines.map((l) => l.text).join('\n');
   dollarCurrency = opts?.dollarCurrency ?? 'USD';
@@ -629,8 +690,14 @@ export function parseCard(input: CardInput, opts?: ParseOptions): ParsedOffer {
   let pickupMin = pick('pickupMin', 'pickupMin', (v) => plausible.pickupMin(v as number | null));
   let tripMi = pick('tripMi', 'tripMi', (v) => plausible.tripMi(v as number | null));
   let tripMin = pick('tripMin', 'tripMin', (v) => plausible.tripMin(v as number | null));
-  const totalMi = pick('totalMi', 'totalMi', (v) => plausible.tripMi(v as number | null));
-  const totalMin = pick('totalMin', 'totalMin', (v) => plausible.tripMin(v as number | null));
+  let totalMi = pick('totalMi', 'totalMi', (v) => plausible.tripMi(v as number | null));
+  let totalMin = pick('totalMin', 'totalMin', (v) => plausible.tripMin(v as number | null));
+  // vc16: delivery card with time and distance on separate rows.
+  if (stacked && totalMi == null && totalMin == null && plausible.tripMi(stacked.m.mi) && plausible.tripMin(stacked.m.min)) {
+    totalMi = stacked.m.mi;
+    totalMin = stacked.m.min;
+    fallbackFields.push('totalMi', 'totalMin');
+  }
 
   // A card "Total" line fills in a leg that could not be read: leg = total − other leg.
   const fill = (field: OfferField, total: number | null, other: number | null, ok: (v: number) => boolean, dp: number) => {
@@ -644,8 +711,15 @@ export function parseCard(input: CardInput, opts?: ParseOptions): ParsedOffer {
   if (tripMin == null) tripMin = fill('tripMin', totalMin, pickupMin, (v) => plausible.tripMin(v), 0);
   if (pickupMi == null) pickupMi = fill('pickupMi', totalMi, tripMi, (v) => plausible.pickupMi(v), 3);
   if (pickupMin == null) pickupMin = fill('pickupMin', totalMin, tripMin, (v) => plausible.pickupMin(v), 0);
-  const pickupArea = pick('pickupArea', 'pickupArea', (v) => typeof v === 'string' && v.length >= 3);
-  const dropoffArea = pick('dropoffArea', 'dropoffArea', (v) => typeof v === 'string' && v.length >= 3);
+  let pickupArea = pick('pickupArea', 'pickupArea', (v) => typeof v === 'string' && v.length >= 3);
+  let dropoffArea = pick('dropoffArea', 'dropoffArea', (v) => typeof v === 'string' && v.length >= 3);
+  if (delivery && pickupMi == null && pickupMin == null && tripMi == null && tripMin == null) {
+    // vc16: the place on a delivery card (after the total) is the restaurant: the pickup.
+    // The customer's address is not shown before accepting, so there is no dropoff zone.
+    if (pickupArea == null && dropoffArea != null) pickupArea = dropoffArea;
+    else if (pickupArea == null && stacked) pickupArea = readAreaAfter(lines, stacked.line.idx, 0.4);
+    dropoffArea = null;
+  }
   const riderRating = pick('riderRating', 'riderRating', (v) => plausible.rating(v as number | null));
   const offerType = pick('offerType', 'offerType', (v) => typeof v === 'string' && v.length > 0);
 

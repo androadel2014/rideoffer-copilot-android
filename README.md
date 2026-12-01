@@ -8,6 +8,16 @@ A copilot for Uber/Lyft drivers in the DC metro. Tap **Start Watching** before g
 
 ---
 
+## What's new in versionCode 16 (1.6.0): overlay timing fix + delivery offers
+
+Details: **[CHANGELOG-vc16.md](CHANGELOG-vc16.md)**.
+
+- **The verdict follows the offer.** It is taken down the moment the offer leaves the screen (its Accept/Match button gone, or the screen changed), never lingering over other Uber screens. This reverses the vc13 "stays until dismissed" rule.
+- **It appears faster.** There is no stale verdict to hide first, a failed read retries in 150 ms instead of backing off for 3 s, and there is no fade-in.
+- **Delivery and catering offers (Uber Eats) are detected and graded** on their total time and distance, with the same net math as rides.
+
+---
+
 ## What's new in versionCode 15 (1.5.0): complete redesign ("Cockpit")
 
 Full details, screen by screen: **[CHANGELOG-vc15.md](CHANGELOG-vc15.md)**.

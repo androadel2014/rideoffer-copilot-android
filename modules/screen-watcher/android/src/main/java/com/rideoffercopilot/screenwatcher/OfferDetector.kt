@@ -13,6 +13,11 @@ internal data class DetectedCard(val rect: Rect, val signature: String, val fare
  *
  * An offer card is: a headline dollar amount + at least one "N min … N.N mi" metric,
  * plus either an Accept/Match button or a second metric line (pickup + trip).
+ *
+ * vc16: delivery / catering offers (Uber Eats in the Uber Driver app) can show the job's
+ * time and distance on separate rows ("38 min" above "15.1 mi"). Such a stacked pair now
+ * counts as a metric too (same column, rows next to each other), so those cards are
+ * emitted and graded instead of being ignored.
  */
 internal object OfferDetector {
   private val FARE = Regex("""(?:\$|(?<![A-Za-z])S)\s?\d{1,3}[.,]\d{2}""")
@@ -35,7 +40,7 @@ internal object OfferDetector {
 
   private fun isTimeLike(t: String) = MIN.containsMatchIn(t) || HOUR.containsMatchIn(t)
 
-  private fun metricLines(lines: List<OcrLine>): List<OcrLine> {
+  private fun metricLines(lines: List<OcrLine>, allowStacked: Boolean = true): List<OcrLine> {
     val out = ArrayList<OcrLine>()
     for (l in lines) {
       val hasTime = isTimeLike(l.text)
@@ -48,10 +53,30 @@ internal object OfferDetector {
           o !== l && Math.abs(o.rect.centerY() - l.rect.centerY()) < l.rect.height() &&
             (if (hasTime) MI.containsMatchIn(o.text) else isTimeLike(o.text))
         }
-        if (partner != null && out.none { it.rect.centerY() == partner.rect.centerY() }) out.add(l)
+        if (partner != null && out.none { it.rect.centerY() == partner.rect.centerY() }) {
+          out.add(l)
+        } else if (partner == null && allowStacked) {
+          // vc16: "38 min" above "15.1 mi" (or the other way round) on a delivery card.
+          val stacked = lines.firstOrNull { o -> o !== l && isStackedPartner(l, o, hasTime) }
+          if (stacked != null && out.none { it === stacked }) out.add(l)
+        }
       }
     }
     return out
+  }
+
+  /** vc16: [o] is the other half of a time/distance pair stacked in the same column as [l]. */
+  private fun isStackedPartner(l: OcrLine, o: OcrLine, lHasTime: Boolean): Boolean {
+    val oTime = isTimeLike(o.text)
+    val oMi = MI.containsMatchIn(o.text)
+    if (lHasTime && !(oMi && !oTime)) return false
+    if (!lHasTime && !(oTime && !oMi)) return false
+    val lh = maxOf(l.rect.height(), o.rect.height(), 1)
+    val dy = Math.abs(o.rect.centerY() - l.rect.centerY())
+    if (dy < lh / 2 || dy > lh * 3) return false
+    // Same column: left edges close, or the boxes overlap horizontally.
+    val overlapX = minOf(l.rect.right, o.rect.right) - maxOf(l.rect.left, o.rect.left)
+    return Math.abs(o.rect.left - l.rect.left) <= lh * 2 || overlapX > 0
   }
 
   fun detect(lines: List<OcrLine>, width: Int, height: Int): DetectedCard? {
@@ -66,6 +91,9 @@ internal object OfferDetector {
       .filter { ACCEPT.containsMatchIn(it.text) && it.rect.top >= fare.rect.top }
       .maxByOrNull { it.rect.bottom }
     if (accept == null && metrics.size < 2) return null
+    // vc16: a card whose only metrics are stacked rows must have its Accept/Match button,
+    // so earnings or trip-summary screens (fare, "38 min", "15.1 mi") are never offers.
+    if (accept == null && metricLines(lines, allowStacked = false).isEmpty()) return null
 
     val lh = fare.rect.height().coerceAtLeast(16)
     val metricTop = metrics.minOf { it.rect.top }
@@ -88,7 +116,8 @@ internal object OfferDetector {
    */
   fun looksPartial(lines: List<OcrLine>): Boolean {
     if (lines.none { FARE.containsMatchIn(it.text) }) return false
-    return lines.any { ACCEPT.containsMatchIn(it.text) || (isTimeLike(it.text) && MI.containsMatchIn(it.text)) }
+    return lines.any { ACCEPT.containsMatchIn(it.text) || (isTimeLike(it.text) && MI.containsMatchIn(it.text)) } ||
+      metricLines(lines).isNotEmpty() // vc16: stacked delivery metrics
   }
 
   /**
