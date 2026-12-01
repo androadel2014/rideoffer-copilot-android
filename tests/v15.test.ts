@@ -17,7 +17,7 @@ const ROOT = path.resolve(__dirname, '../..');
 const VC14_LOGIC: Record<string, string> = {
   'modules/receipt-picker/android/build.gradle': 'a56d3a2eba784344e9c77ce136daa5ac79a9ee76d04da214e45a1e351bf87db5',
   'modules/receipt-picker/android/src/main/AndroidManifest.xml': 'ca7dd7e99d532318e890ea57a13a359a8fe7c8da7442bc256e08ef301255437f',
-  'modules/receipt-picker/android/src/main/java/com/rideoffercopilot/receiptpicker/ReceiptPickerModule.kt': 'f12690fcde8e9665d6b7e24d0612da09f739876ecf40949de8510284cfd0b471',
+  'modules/receipt-picker/android/src/main/java/com/rideoffercopilot/receiptpicker/ReceiptPickerModule.kt': '59f5523d4b53f5347d9aea88c9c75d0912f37300f0d28ee776fa766434a0cac7',
   'modules/receipt-picker/expo-module.config.json': '4ea279087adfdf04782b5713013736b8d24e605d2d0f53c3a903e5ac083caa2a',
   'modules/receipt-picker/index.ts': '78cb14f6f65927d024d7b12ff86d9fbc01c6ad12a5b87029f13503d2a320d1d3',
   'modules/receipt-picker/src/ReceiptPicker.ts': '771b58564e613fd1b4181c5d7f04e58a1fa7bc259523554d00b6e1262e33d658',
