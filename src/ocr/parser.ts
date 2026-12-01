@@ -92,8 +92,8 @@ const DELIVERY_NOISE_RE = /^\d+\s+items?$|guaranteed|incl\.?\s*tip|includes?\s+(
 // Units end at a non-letter instead of \b: \b does not work next to Arabic letters.
 const END = '(?![A-Za-z])';
 const HOUR_UNIT = `(?:hours|hour|hrs|hr|h|std|ساعة|ساعات|ساعه)${END}`;
-const MIN_UNIT_LONG = `(?:minutes|mins|min|mn|دقيقة|دقائق|دقيقه|دقيقتين)${END}`;
-const MIN_UNIT_SHORT = `(?:minutes|mins|min|mn|m|دقيقة|دقائق|دقيقه)${END}`;
+const MIN_UNIT_LONG = `(?:minutes|minute|mins|min|mn|دقيقة|دقائق|دقيقه|دقيقتين)${END}`;
+const MIN_UNIT_SHORT = `(?:minutes|minute|mins|min|mn|m|دقيقة|دقائق|دقيقه)${END}`;
 const TIME_RE = new RegExp(
   `(?:(\\d{1,2})\\s*${HOUR_UNIT}\\.?\\s*(?:(\\d{1,2})\\s*${MIN_UNIT_SHORT})?|(\\d{1,3})\\s*${MIN_UNIT_LONG})`,
   'gi'
@@ -551,13 +551,21 @@ interface SegmentLayout {
   segments: Array<{ line: Line; m: { min: number; mi: number } }>;
 }
 
-function segmentLayout(lines: Line[]): SegmentLayout | null {
+function segmentLayout(lines: Line[], uberHeader = false): SegmentLayout | null {
   const segments: SegmentLayout['segments'] = [];
   for (const l of lines) {
     if (l.total) continue;
     const p = metricPairs(l.text)[0];
     if (p && p.min != null && p.mi != null && SEGMENT_PAREN_RE.test(l.text)) {
-      segments.push({ line: l, m: { min: p.min, mi: p.mi } });
+      let mi = p.mi;
+      // vc19: Uber prints segment distances with one decimal ("(11.1 mi)"). A whole number
+      // that is physically impossible for the segment's own time ("111 mi" in 44 min) lost
+      // its decimal point in OCR: read it as tenths when that gives a believable speed.
+      // Uses only the segment itself, never the header.
+      const d = distTokens(l.text)[0];
+      const noDecimal = d != null && !/\d[.,]\d/.test(l.text.slice(d.index));
+      if (noDecimal && mi >= 10 && !plausible.speed(mi, p.min, 1, 85) && plausible.speed(mi / 10, p.min, 1, 85)) mi = r3(mi / 10);
+      segments.push({ line: l, m: { min: p.min, mi } });
     }
   }
   // A line labelled "Total" on a ride card (one with segment legs) is Uber's aggregate too:
@@ -579,6 +587,13 @@ function segmentLayout(lines: Line[]): SegmentLayout | null {
     break;
   }
   if (!header || !hm || hm.min == null) return tripRadar && segments.length > 0 ? { header: null, segments } : null;
+  // vc19: an Uber card whose segments could not be read at all still has its aggregate
+  // header ("50 min • 12.0 mi", time · distance, no brackets). It is never taken for a leg:
+  // the card goes to the honest "couldn't read" path instead.
+  if (segments.length === 0 && uberHeader && hm.mi != null && / · /.test(header.text)) {
+    header.total = true;
+    return { header, segments };
+  }
   // Without the Trip Radar label: with both segments read, any time line above them can only
   // be the aggregate. With one segment, only a header longer than it is (so an unlabelled
   // pickup line above a lone trip segment is never mistaken for the aggregate).
@@ -686,10 +701,51 @@ export interface ParseOptions {
   dollarCurrency?: CurrencyCode;
 }
 
+/**
+ * vc19: OCR (ML Kit) sometimes returns one printed row as two lines when there is a gap
+ * in it: "44 mins" and "(11.1 mi)". The native detector already treats such a pair as one
+ * metric; the parser now joins them back into "44 mins (11.1 mi)" so the segment is read.
+ * Only a time-only piece and a distance-only piece on the SAME row (vertical centres
+ * within 60 % of the taller box), left to right, are joined. Rows from plain text never
+ * share a row, so this only ever applies to real on-screen geometry.
+ */
+function joinRowFragments(rows: CardInput['lines']): CardInput['lines'] {
+  const kind = (t: string): 'time' | 'dist' | null => {
+    const s = normalizeLine(t);
+    const tt = timeTokens(s).length;
+    const dd = distTokens(s).length;
+    if (tt === 1 && dd === 0) return 'time';
+    if (dd === 1 && tt === 0) return 'dist';
+    return null;
+  };
+  const out = rows.map((l) => ({ ...l }));
+  const used = new Set<number>();
+  for (let i = 0; i < out.length; i++) {
+    if (used.has(i) || kind(out[i].text) !== 'time') continue;
+    const a = out[i];
+    const cy = a.y + a.h / 2;
+    let best = -1;
+    for (let j = 0; j < out.length; j++) {
+      if (j === i || used.has(j) || kind(out[j].text) !== 'dist') continue;
+      const b = out[j];
+      const tol = 0.6 * Math.max(a.h, b.h);
+      if (Math.abs(b.y + b.h / 2 - cy) > tol || b.x <= a.x) continue;
+      if (best < 0 || b.x < out[best].x) best = j;
+    }
+    if (best < 0) continue;
+    const b = out[best];
+    const x = Math.min(a.x, b.x);
+    const y = Math.min(a.y, b.y);
+    out[i] = { ...a, text: `${a.text.trim()} ${b.text.trim()}`, x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+    used.add(best);
+  }
+  return out.filter((_, k) => !used.has(k));
+}
+
 export function parseCard(input: CardInput, opts?: ParseOptions): ParsedOffer {
   // Lines: prefer boxed lines from native; fall back to plain text with synthetic geometry.
   let raw = input.lines.length > 0 ? input.lines : textToLines(input.text);
-  raw = [...raw].sort((a, b) => a.y - b.y || a.x - b.x);
+  raw = joinRowFragments([...raw].sort((a, b) => a.y - b.y || a.x - b.x));
 
   // Privacy first: strip rider names before anything is parsed or kept.
   const sanitized = sanitizeLines(
@@ -710,7 +766,7 @@ export function parseCard(input: CardInput, opts?: ParseOptions): ParsedOffer {
   const delivery = DELIVERY_RE.test(lines.map((l) => l.text).join('\n'));
   if (delivery) markDeliveryTotal(lines);
   const stacked = delivery ? stackedMetric(lines) : null;
-  const layout = delivery ? null : segmentLayout(lines);
+  const layout = delivery ? null : segmentLayout(lines, detectPlatform(lines.map((l) => l.text).join('\n')) === 'uber');
   inferTotalLine(lines);
   const fullText = lines.map((l) => l.text).join('\n');
   dollarCurrency = opts?.dollarCurrency ?? 'USD';

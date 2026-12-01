@@ -21,8 +21,10 @@ internal data class DetectedCard(val rect: Rect, val signature: String, val fare
  */
 internal object OfferDetector {
   private val FARE = Regex("""(?:\$|(?<![A-Za-z])S)\s?\d{1,3}[.,]\d{2}""")
-  private val MIN = Regex("""\b\d{1,3}\s*(?:min|mins|minutes)\b""", RegexOption.IGNORE_CASE)
-  private val HOUR = Regex("""\b\d{1,2}\s*(?:hr|hrs|h)\b""", RegexOption.IGNORE_CASE)
+  // vc19: every unit form the parser accepts: min / mins / minute / minutes ("rnin" is the
+  // OCR's "m"), hr / hrs / hour / hours.
+  private val MIN = Regex("""\b\d{1,3}\s*(?:min|mins|minute|minutes|rnin|rnins)\b""", RegexOption.IGNORE_CASE)
+  private val HOUR = Regex("""\b\d{1,2}\s*(?:hr|hrs|hour|hours|h)\b""", RegexOption.IGNORE_CASE)
   private val MI = Regex("""\b\d{1,3}(?:[.,]\d{1,2})?\s*(?:mi|miles?)\b""", RegexOption.IGNORE_CASE)
   private val ACCEPT = Regex("""\b(accept|match|tap to accept)\b""", RegexOption.IGNORE_CASE)
 

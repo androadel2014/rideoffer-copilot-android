@@ -50,7 +50,8 @@ const VC14_LOGIC: Record<string, string> = {
   'src/ocr/locale.ts': 'd6c54a7a36a22b4a888c4b558ab50d16ace9d48517f4a6c23fadd37e50f6c81b',
   // vc16: parser.ts deliberately changed (delivery / catering offers, Defect C).
   // vc18: parser.ts deliberately changed again (Trip Radar segment layout: header = total).
-  'src/ocr/parser.ts': '4764044e0d0afa3561407eac5529067eb1f3dba639fd050f868a0d9b02e7dbfc',
+  // vc19: parser.ts deliberately changed again (segment rows split by OCR are joined; unit forms; segment decimal).
+  'src/ocr/parser.ts': '1436e2bff76a585e6cfe6f3a1683ac3b37a417761628f495e8e1ef5d1064dc38',
   'src/privacy/sanitize.ts': '5fe7f2a374c946f48f93eb69f5a94fe254de6a0d6878df128bea4383c394454b',
   'src/state/appStore.ts': 'ec86f2d9da1032cfaa21a88a99254912c2d623aa4be984c72c51c97de93ae83c',
   'src/state/costCard.ts': '8feac9f331f4bedf59323fa605fe41f07c2779850caeab3df7cf6a42a008f153',

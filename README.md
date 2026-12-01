@@ -8,6 +8,13 @@ A copilot for Uber/Lyft drivers in the DC metro. Tap **Start Watching** before g
 
 ---
 
+## What's new in versionCode 19 (1.9.0): Priority cards and split OCR rows
+- Fixes an Uber Priority card shown as CHECK ("Couldn't read trip length") although both segments were printed. OCR had returned the trip row as two pieces, "44 mins" and "(11.1 mi)"; the parser now joins same-row pieces back together.
+- Accepts min / mins / minute / minutes and hr / hrs / hour / hours, in the parser and the native offer detector.
+- Repairs a lost decimal in a segment distance from the segment's own time.
+- Uber's header line is never a leg or a total, even when no segment can be read; then the card is CHECK.
+- Frozen: grading.ts, cost engine, vc18 design, overlay timing. See CHANGELOG-vc19.md.
+
 ## What's new in versionCode 18 (1.8.0): totals computed by the app + verdict card redesign
 - Parser: pickup and trip always come from the segment lines. The app computes the totals itself as pickup + trip, for both time and miles. Uber's aggregate line ("32 min • 7.4 mi", or a "Total" line on a ride card) is never an input, whether shown or not. A segment that can't be read follows the existing ≈ rules instead. This fixes a Trip Radar card read as 53 min with a false 32-minute pickup.
 - Design: the overlay and the in-app verdict panel are one card, drawn from `src/state/verdictCard.ts`:
