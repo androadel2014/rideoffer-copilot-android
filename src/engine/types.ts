@@ -70,6 +70,11 @@ export interface ParsedOffer {
   fallbackFields: OfferField[];
   /** 0..1 */
   confidence: number;
+  /**
+   * vc20: set ("Can't read this card") when a ride card is not one complete, consistent
+   * offer: no fare, not exactly two address rows, or RideOffer's own card on screen.
+   */
+  unreadable?: string | null;
   /** Card OCR text with rider-name tokens removed. */
   rawText: string;
 }

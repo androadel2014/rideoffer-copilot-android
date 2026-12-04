@@ -87,7 +87,8 @@ export function initWatchController(): void {
 
 export function refreshOverlayPermission(): boolean {
   const allowed = ScreenWatcher.canDrawOverlays();
-  appStore.set({ overlayAllowed: allowed });
+  // vc20: refreshed together (both are granted in Android settings and checked on return).
+  appStore.set({ overlayAllowed: allowed, usageAccess: ScreenWatcher.hasUsageAccess() });
   return allowed;
 }
 

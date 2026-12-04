@@ -262,13 +262,27 @@ test('vc14 local-only: cost data never reaches sync or export', () => {
   assert.doesNotMatch(json, /fuelPerMile|wearPerMile|loggedDays|receipt/);
 });
 
+/** vc20: the only additions to the consent / capture files (see the vc14 freeze test). */
+const VC20_MODULE_BLOCK = "    // vc20: usage access (Settings → Usage access) lets the watcher tell when the Uber or\n    // Lyft driver app is in front; without it no offer is read (ForegroundApp).\n    Function(\"hasUsageAccess\") {\n      ForegroundApp.hasAccess(context)\n    }\n\n    AsyncFunction(\"openUsageAccessSettings\") {\n      try {\n        val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse(\"package:\" + context.packageName))\n          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)\n        context.startActivity(intent)\n        true\n      } catch (_: Throwable) {\n        try {\n          context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))\n          true\n        } catch (_: Throwable) {\n          false\n        }\n      }\n    }\n\n";
+const VC20_SERVICE_BLOCK = "        // vc20: read offers only while the Uber or Lyft driver app is in front.\n        inDriverApp = { ForegroundApp.driverAppInFront(applicationContext) },\n";
 const sha = (rel: string) => createHash('sha256').update(readFileSync(path.join(ROOT, rel))).digest('hex');
 
 test('vc14: grading engine and the MediaProjection consent/capture code are byte-identical to vc13', () => {
   assert.equal(sha('src/engine/grading.ts'), 'f050e8aae78ead3fd0c57b22eabb29cc82ef4ddffb033c9b84cadd6c857262ea');
   const sw = 'modules/screen-watcher/android/src/main/java/com/rideoffercopilot/screenwatcher/';
-  assert.equal(sha(sw + 'ScreenWatcherModule.kt'), 'fadc59bc0663ba9a1ed24c122e11244a2dd93bd94f41478a482e4d68398fbf20');
-  assert.equal(sha(sw + 'ScreenWatchService.kt'), '6bb84b0ae59da8bd1535770752e56f5691aa787009030a8a5927860878d62112');
+  // vc20 added two blocks (usage-access functions; the foreground gate argument). With
+  // exactly those removed, both files are still byte-identical to vc13: the consent and
+  // capture code itself is untouched.
+  const without = (f: string, blocks: string[]) => {
+    let s = readFileSync(path.join(ROOT, sw + f), 'utf8');
+    for (const b of blocks) {
+      assert.equal(s.split(b).length, 2, `${f}: vc20 block present exactly once`);
+      s = s.replace(b, '');
+    }
+    return createHash('sha256').update(s).digest('hex');
+  };
+  assert.equal(without('ScreenWatcherModule.kt', [VC20_MODULE_BLOCK]), 'fadc59bc0663ba9a1ed24c122e11244a2dd93bd94f41478a482e4d68398fbf20');
+  assert.equal(without('ScreenWatchService.kt', [VC20_SERVICE_BLOCK]), '6bb84b0ae59da8bd1535770752e56f5691aa787009030a8a5927860878d62112');
 });
 
 test('vc14 native: overlay draws the cost line and the rate badge', () => {

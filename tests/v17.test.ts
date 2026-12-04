@@ -87,11 +87,13 @@ test('vc17: card total in miles only → time estimated, flagged, shown as ≈',
   assert.equal(timeIsEstimated(ev.parsed, ev.grade), true);
 });
 
-test('vc17: pickup time not read → hours cover the trip only → shown as ≈ (existing warning kept)', () => {
+test('vc17 → vc20: pickup row not read → not graded at all ("Can\'t read this card"), never a trip-only $/hr', () => {
+  // vc17 graded this on the trip only, marked ≈. vc20 (owner's order): both rows required.
   const ev = grade('UberX\n$6.00\n12 min (3.0 mi) trip\nAccept');
-  assert.ok(ev.grade.flags.includes('Pickup not read'));
-  assert.equal(ev.grade.flags.filter((f) => f === 'Pickup not read').length, 1, 'no duplicate warning');
-  assert.equal(timeIsEstimated(ev.parsed, ev.grade), true);
+  assert.equal(ev.grade.gradable, false);
+  assert.equal(ev.grade.grossPerHour, null);
+  assert.equal(ev.grade.reason, "Can't read this card");
+  assert.equal(timeIsEstimated(ev.parsed, ev.grade), false, 'nothing to estimate: no figures shown');
 });
 
 test('vc17: trip minutes estimated from distance → shown as ≈ (existing warning kept)', () => {
@@ -167,7 +169,9 @@ test('vc17 panel: a stored offer gives the same "≈" answer as the live evaluat
     assert.equal(recordTimeEstimated(toRecord(ev, 1, null)), live, t);
     if (live) estimates++;
   }
-  assert.ok(estimates >= 3, 'the fixture set covers the estimated cases');
+  // vc20: ride cards with a row missing are no longer graded, so only the delivery card
+  // whose time comes from its distance is still an estimate.
+  assert.ok(estimates >= 1, 'the fixture set covers the estimated cases');
 });
 
 const ui = (f: string) => readFileSync(path.join(ROOT, 'src/ui', f), 'utf8');

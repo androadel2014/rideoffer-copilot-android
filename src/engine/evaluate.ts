@@ -45,7 +45,9 @@ export function gradeParsed(parsed: ParsedOffer, settings: AppSettings, zones: Z
   const cost = useLearned ? learned : defaultBasis(base.costPerMile);
   // NET = gross − miles × rate. Only the rate changes; thresholds and the engine do not.
   const grading = useLearned ? { ...base, costPerMile: cost.perMile } : base;
-  const grade = gradeOffer(parsed, grading, zones, fmt);
+  const graded = gradeOffer(parsed, grading, zones, fmt);
+  // vc20: a card that is not one complete offer is never graded; the driver sees why.
+  const grade = parsed.unreadable ? { ...graded, gradable: false, verdict: null, reason: parsed.unreadable } : graded;
   // vc17: an hourly figure built on a time the card did not fully show is never silent.
   const flag = timeEstimateFlag(parsed, grade);
   const flagged = flag && !grade.flags.includes(flag) ? { ...grade, flags: [...grade.flags, flag] } : grade;

@@ -127,5 +127,5 @@ test('vc13 native: gross and net drawn side by side', () => {
 test('vc13: versionCode is at least 13', () => {
   const app = JSON.parse(readFileSync(path.resolve(__dirname, '../../app.json'), 'utf8'));
   assert.ok(app.expo.android.versionCode >= 13);
-  assert.match(readFileSync(path.resolve(__dirname, '../../plugins/withReleaseSigning.js'), 'utf8'), /\?: "1[3-9]"/);
+  assert.match(readFileSync(path.resolve(__dirname, '../../plugins/withReleaseSigning.js'), 'utf8'), /\?: "(1[3-9]|[2-9]\d)"/); // vc20: "at least 13" now covers 20+
 });

@@ -102,6 +102,28 @@ class ScreenWatcherModule : Module() {
       }
     }
 
+    // vc20: usage access (Settings → Usage access) lets the watcher tell when the Uber or
+    // Lyft driver app is in front; without it no offer is read (ForegroundApp).
+    Function("hasUsageAccess") {
+      ForegroundApp.hasAccess(context)
+    }
+
+    AsyncFunction("openUsageAccessSettings") {
+      try {
+        val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:" + context.packageName))
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+        true
+      } catch (_: Throwable) {
+        try {
+          context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+          true
+        } catch (_: Throwable) {
+          false
+        }
+      }
+    }
+
     AsyncFunction("openAppSettings") {
       try {
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName))

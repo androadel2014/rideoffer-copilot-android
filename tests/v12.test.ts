@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gradeOffer } from '../src/engine/grading';
 import { buildOverlay } from '../src/engine/overlay';
-import { evaluateInput } from '../src/engine/evaluate';
-import { parseCard } from '../src/ocr/parser';
+import { evaluateInput, gradeParsed } from '../src/engine/evaluate';
+import { CANT_READ, parseCard } from '../src/ocr/parser';
 import { DEFAULT_GRADING, DEFAULT_SETTINGS, DEFAULT_ZONES } from '../src/config/defaults';
 import {
   card,
@@ -83,18 +83,17 @@ test('vc12 regression: OCR variants of the card (split "Total" label, Lyft unlab
   }
 });
 
-test('vc12 → vc18: pickup line unread → the aggregate is not used; graded on the trip, ≈, "Pickup not read"', () => {
+test('vc12 → vc20: pickup line unread → the aggregate is not used and the card is not graded ("Can\'t read this card")', () => {
+  // vc18 graded this on the trip alone (≈). vc20 (owner's order): a verdict needs BOTH
+  // address rows; Uber's "22 min / 7.8 mi" line is never an input.
   const p = parseCard(card(VC12_TOTAL_LINE_NO_PICKUP));
   assert.equal(p.pickupMin, null);
-  assert.equal(p.pickupMi, null);
-  assert.equal(p.tripMin, 17);
-  assert.equal(p.tripMi, 6.7);
+  assert.equal(p.tripMin, null);
   assert.equal(p.totalMin, null, 'Uber\'s "22 min / 7.8 mi" is never an input');
-  assert.equal(p.totalMi, null);
-  const g = gradeOffer(p, DEFAULT_GRADING, DEFAULT_ZONES);
-  assert.equal(g.totalMin, 17);
-  assert.equal(g.totalMi, 6.7);
-  assert.ok(g.flags.includes('Pickup not read'));
+  assert.equal(p.unreadable, CANT_READ);
+  const ev = gradeParsed(p, DEFAULT_SETTINGS, DEFAULT_ZONES);
+  assert.equal(ev.grade.gradable, false);
+  assert.equal(ev.grade.reason, CANT_READ);
 });
 
 test('vc12: cards without a total line still add pickup + trip', () => {

@@ -49,6 +49,7 @@ export function SettingsScreen() {
   const settings = useStore(settingsStore, (s) => s.settings);
   const zones = useStore(settingsStore, (s) => s.zones);
   const overlayAllowed = useStore(appStore, (s) => s.overlayAllowed);
+  const usageAccess = useStore(appStore, (s) => s.usageAccess);
   const g = settings.grading;
   const ms = settings.market;
   const home = getMarket(ms.home);
@@ -184,6 +185,17 @@ export function SettingsScreen() {
             <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: overlayAllowed ? color.great : color.warn }} />
             <Text style={[font.bodyStrong, { flex: 1 }]}>Display over other apps is {overlayAllowed ? 'on' : 'off'}</Text>
           </View>
+          {/* vc20: offers are read only while the Uber or Lyft driver app is in front. */}
+          <View style={styles.permRow}>
+            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: usageAccess ? color.great : color.warn }} />
+            <Text style={[font.bodyStrong, { flex: 1 }]}>Usage access is {usageAccess ? 'on' : 'off'}</Text>
+          </View>
+          <Text style={[font.caption, { marginBottom: space.sm }]}>
+            Lets RideOffer see which app is in front, so it reads offers only in Uber or Lyft and never draws a verdict over another app. It sees app names only, never what is on screen.
+          </Text>
+          {!usageAccess ? (
+            <Btn label="Turn on Usage access" kind="primary" onPress={() => void ScreenWatcher.openUsageAccessSettings()} style={{ marginBottom: space.sm }} />
+          ) : null}
           {!overlayAllowed ? (
             <Btn label="Turn on Display over other apps" kind="primary" onPress={() => void ScreenWatcher.openOverlaySettings()} />
           ) : (
@@ -267,7 +279,7 @@ export function SettingsScreen() {
           />
         </List>
       </Section>
-      <Text style={[font.caption, { textAlign: 'center', marginTop: space.xxl }]}>RideOffer Copilot 1.9.0 (19) · Not affiliated with Uber or Lyft</Text>
+      <Text style={[font.caption, { textAlign: 'center', marginTop: space.xxl }]}>RideOffer Copilot 1.9.1 (20) · Not affiliated with Uber or Lyft</Text>
     </Page>
   );
 }

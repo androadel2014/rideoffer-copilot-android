@@ -301,7 +301,9 @@ internal object OverlayController {
         topMargin = dp(16)
       })
       // Which car-cost rate the net used (vc14 rate badge), as a quiet footnote.
-      val footnote = ((p["footnote"] as? String) ?: "").ifBlank { (p["rateBadge"] as? String) ?: "" }
+      // vc20: a payload that carries "footnote" (every one since vc18) is taken as is, so a
+      // CHECK card shows none; only an older payload without it falls back to the rate badge.
+      val footnote = if (p.containsKey("footnote")) ((p["footnote"] as? String) ?: "") else ((p["rateBadge"] as? String) ?: "")
       if (footnote.isNotBlank()) {
         body.addView(TextView(ctx).apply {
           text = footnote
@@ -431,6 +433,21 @@ internal object OverlayController {
       val c = shownCtx
       hideNow()
       if (p != null && c != null) park(c, p, seq)
+    }
+  }
+
+  /**
+   * vc20: the Uber / Lyft driver app is not in front (ForegroundApp). A live verdict (one
+   * tied to an offer card) comes down at once and nothing stays parked, so no verdict can
+   * reappear over another app. Previews shown from inside RideOffer (no cardSeq) stay.
+   * Called from the capture thread on every frame while away; cheap when nothing is up.
+   */
+  fun notInDriverApp() {
+    main.post {
+      parkedPayload = null
+      parkedCtx = null
+      parkedSeq = 0L
+      if (shownSeq != 0L && view != null) hideNow()
     }
   }
 
@@ -660,7 +677,8 @@ internal object OverlayController {
       setTextSize(TypedValue.COMPLEX_UNIT_SP, HERO_MAX_SP.toFloat())
       TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 22, HERO_MAX_SP, 1, TypedValue.COMPLEX_UNIT_SP)
     }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(2) })
-    if (!subValue.isNullOrBlank()) {
+    // vc20: no "—" placeholder under a dashed figure (CHECK card): the line is left out.
+    if (!subValue.isNullOrBlank() && subValue.trim() != "—") {
       col.addView(TextView(ctx).apply {
         text = subValue
         contentDescription = "$subLabel $subValue"

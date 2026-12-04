@@ -86,12 +86,15 @@ test('fallback path: region read fails, full-card pattern scan recovers', () => 
   assert.equal(p.fare, 22.1);
 });
 
-test('implausible primary read is rejected and replaced by fallback', () => {
-  // OCR misread "13.6 mi" as "136 mi" in a 22 min trip -> 370 mph, implausible.
+test('implausible segment distance is never accepted as read (vc20: read as its lost decimal, per the vc19 rule)', () => {
+  // OCR misread "13.6 mi" as "136 mi" in a 22 min trip -> 370 mph, implausible. vc1–vc19
+  // dropped the trip; since vc20 every Uber row gets the vc19 segment rule: a whole number
+  // impossible for the row's own time lost its decimal point, so it is read as 13.6.
   const text = UBER_STANDARD.replace('22 mins (13.6 mi) trip', '22 mins (136 mi) trip');
   const p = parseCard(card(text));
-  assert.equal(p.tripMi, null);
-  assert.equal(p.tripMin, null);
+  assert.notEqual(p.tripMi, 136);
+  assert.equal(p.tripMi, 13.6);
+  assert.equal(p.tripMin, 22);
 });
 
 test('dead-zone fixture parses dropoff', () => {

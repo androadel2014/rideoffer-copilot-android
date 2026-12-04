@@ -173,42 +173,31 @@ test('vc18: other OCR variants of the segments still read both legs', () => {
   for (const [label, input] of cases) assertCorrect(input, label);
 });
 
-test('vc18: the vc17 misread input (pickup segment unread + header "74 mi") no longer becomes a 32-min pickup', () => {
+test('vc18 → vc20: the vc17 misread input (pickup segment unread + header "74 mi") is not graded, never a 32-min pickup', () => {
   // Under vc17 this input gave 53 min / 4.7 mi with a 32-minute pickup and "Long pickup".
-  // Now the header is ignored: graded on the trip segment only, marked ≈, "Pickup not read".
+  // vc18 graded it on the trip only (≈); vc20 (owner's order): both rows required.
   const ev = evalInput(variant((r) => setRow(dropRow(r, '11 min (2.7 mi)'), '32 min • 7.4 mi', '32 min • 74 mi')));
   assert.equal(ev.parsed.pickupMin, null);
-  assert.equal(ev.parsed.pickupMi, null);
-  assert.equal(ev.parsed.tripMin, 21);
-  assert.equal(ev.parsed.tripMi, 4.7);
   assert.equal(ev.parsed.totalMin, null);
-  assert.equal(ev.grade.effMin, 21);
-  assert.equal(ev.grade.effMi, 4.7);
-  assert.ok(ev.grade.flags.includes('Pickup not read'));
+  assert.equal(ev.grade.gradable, false);
+  assert.equal(ev.grade.reason, "Can't read this card");
   assert.ok(!ev.grade.flags.some((f) => /long pickup/i.test(f)));
-  assert.equal(timeIsEstimated(ev.parsed, ev.grade), true, 'shown as ≈');
 });
 
-test('vc18: a segment that cannot be read is never replaced by the header (≈ per the existing rules)', () => {
+test('vc18 → vc20: a segment that cannot be read is never replaced by the header; the card is not graded', () => {
   const cases: Array<[string, CardInput]> = [
     ['pickup segment unread', variant((r) => dropRow(r, '11 min (2.7 mi)'))],
-    ['pickup segment split in two', variant((r) => [...dropRow(r, '11 min (2.7 mi)'), ['11 min', 1470], ['(2.7 mi)', 1470]])],
     ['pickup unread, header time only', variant((r) => setRow(dropRow(r, '11 min (2.7 mi)'), '32 min • 7.4 mi', '32 min'))],
+    ['trip segment unread', variant((r) => dropRow(r, '21 mins (4.7 mi)'))],
   ];
   for (const [label, input] of cases) {
     const ev = evalInput(input);
-    assert.equal(ev.parsed.pickupMin, null, `${label}: no pickup derived from the header`);
+    assert.equal(ev.parsed.pickupMin, null, `${label}: no leg derived from the header`);
+    assert.equal(ev.parsed.tripMin, null, label);
     assert.equal(ev.parsed.totalMin, null, `${label}: no total taken from the header`);
-    assert.equal(ev.grade.effMin, 21, label);
-    assert.equal(ev.grade.effMi, 4.7, label);
-    assert.equal(timeIsEstimated(ev.parsed, ev.grade), true, `${label}: ≈`);
-    assert.ok(ev.grade.flags.includes('Pickup not read'), label);
+    assert.equal(ev.grade.gradable, false, label);
+    assert.equal(ev.grade.reason, "Can't read this card", label);
   }
-  // Trip segment unread: nothing to grade the trip on, and the header is not used instead.
-  const noTrip = evalInput(variant((r) => dropRow(r, '21 mins (4.7 mi)')));
-  assert.equal(noTrip.parsed.tripMin, null);
-  assert.equal(noTrip.parsed.totalMin, null);
-  assert.equal(noTrip.grade.gradable, false);
 });
 
 test('vc18: a Trip Radar card with no segment lines is not graded on the header', () => {
@@ -237,7 +226,9 @@ test('vc18: delivery cards (which show only the whole job, no legs) are still gr
 // --- Other card layouts are unaffected ---------------------------------------------------
 
 test('vc18: an unlabelled pickup line above a trip segment is still the pickup, not a total', () => {
-  const ev = evalInput(card('UberX\n$9.10\n5 min · 1.2 mi\nPickup St, Arlington\n17 min (6.7 mi) trip\nMain St, Arlington\nAccept'));
+  // vc20: Uber always prints its rows as "N min (X mi)", so this layout is checked on Lyft,
+  // whose rows are "N min · X mi" followed by the address.
+  const ev = evalInput(card('Lyft\n$9.10\n5 min · 1.2 mi\nPickup St, Arlington\n17 min (6.7 mi) trip\nMain St, Arlington\nMatch'));
   assert.equal(ev.parsed.pickupMin, 5);
   assert.equal(ev.parsed.pickupMi, 1.2);
   assert.equal(ev.parsed.tripMin, 17);
@@ -321,10 +312,10 @@ test('vc18 design: details block = fare, total distance, total time, car cost; w
   const bad = evalInput(card('UberX Share\n$7.10\n★ 4.62\n16 min (5.8 mi) away\nPickup St, Arlington\n19 min (6.1 mi) trip\nMain St, Fairfax\nAccept'));
   const bx = extrasFromGrade(bad.grade, bad.parsed, bad.cost, '', false, bad.fmt);
   assert.ok(bx.warnings.includes('Long pickup (16 min)'));
-  // Estimated time: the ≈ rule shows on the total time row too.
-  const est = evalInput(card('UberX\n$9.80\n18 min (6.0 mi) trip\nMain St, Arlington\nAccept'));
-  const ex = extrasFromGrade(est.grade, est.parsed, est.cost, '', timeIsEstimated(est.parsed, est.grade), est.fmt);
-  assert.equal(ex.details.find((r) => r.label === 'Total time')?.value, '≈18 min');
+  // Estimated time: the ≈ rule shows on the total time row too. (vc20: a ride card with a
+  // row missing is no longer graded, so this is checked with the estimate flag directly.)
+  const ex = extrasFromGrade(ev.grade, ev.parsed, ev.cost, '', true, ev.fmt);
+  assert.equal(ex.details.find((r) => r.label === 'Total time')?.value, '≈32 min');
 });
 
 test('vc18 design: overlay draws the shared rows, footnote, warnings and notes from the payload', () => {

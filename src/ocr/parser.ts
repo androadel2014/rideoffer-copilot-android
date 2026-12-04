@@ -742,10 +742,84 @@ function joinRowFragments(rows: CardInput['lines']): CardInput['lines'] {
   return out.filter((_, k) => !used.has(k));
 }
 
+/** vc20: the reason shown when a card's structure is not a complete, consistent offer. */
+export const CANT_READ = "Can't read this card";
+
+/**
+ * vc20: words that only appear on RideOffer's own verdict card (overlay, in-app panel, or a
+ * screenshot of either). Never part of a driver app's offer.
+ */
+const OWN_CARD_RE = new RegExp(
+  [
+    String.raw`\b(?:gross|net)\s*\/\s*(?:hour|mile|km)\b`,
+    String.raw`^total (?:distance|time)\b`,
+    String.raw`^car cost\b`,
+    String.raw`wear & expenses`,
+    String.raw`^default rate \$`,
+    String.raw`^your (?:real )?rate\b`,
+    String.raw`^pickup not read$`,
+    String.raw`is under your \$\d+\/hr`,
+    String.raw`^clears (?:your )?\$\d+\/hr`,
+    String.raw`^fair ride:`,
+    String.raw`^net = after`,
+    String.raw`^(?:≈)?\$?\d+(?:\.\d+)?\/hr$`,
+    String.raw`^\d+¢\/(?:mi|km)$`,
+  ].join('|'),
+  'i'
+);
+
+/**
+ * vc20: the card's two ADDRESS ROWS (pickup row, then dropoff row), the only lines a ride is
+ * graded on. A row has a time and a distance and is either
+ *   - Uber's segment form "N min (X mi)", or labelled as a leg ("away", "trip", "pickup"…),
+ *   - or (not on Uber, which always uses the segment form) directly followed by an address.
+ * Uber's header "38 min • 18.2 mi" is none of these. A row equal to the sum of two others is
+ * a total line and is dropped. The caller requires exactly two rows.
+ */
+function addressRows(lines: Line[], platform: string): Array<{ line: Line; m: { min: number; mi: number } }> {
+  const rows: Array<{ line: Line; m: { min: number; mi: number } }> = [];
+  for (const l of lines) {
+    if (l.total) continue;
+    const pairs = metricPairs(l.text);
+    if (pairs.length !== 1) continue;
+    const p = pairs[0];
+    if (p.min == null || p.mi == null) continue;
+    const segment = SEGMENT_PAREN_RE.test(l.text);
+    const labelled = PICKUP_WORDS.test(l.text) || TRIP_WORDS.test(l.text);
+    let row = segment || labelled;
+    if (!row && platform !== 'uber') {
+      for (const n of lines) {
+        if (n.idx <= l.idx) continue;
+        if (MULTISTOP_RE.test(n.text) && n.text.split(/\s+/).length <= 4) continue;
+        row = !lineMetric(n.text) && isAreaLike(n.text);
+        break;
+      }
+    }
+    if (!row) continue;
+    let mi = p.mi;
+    // Segment distance that lost its decimal point (vc19 rule, from the row's own time).
+    const d = distTokens(l.text)[0];
+    const noDecimal = d != null && !/\d[.,]\d/.test(l.text.slice(d.index));
+    if (segment && noDecimal && mi >= 10 && !plausible.speed(mi, p.min, 1, 85) && plausible.speed(mi / 10, p.min, 1, 85)) mi = r3(mi / 10);
+    rows.push({ line: l, m: { min: p.min, mi } });
+  }
+  if (rows.length < 3) return rows;
+  const near = (x: number, y: number, tol: number) => Math.abs(x - y) <= tol;
+  return rows.filter((r) =>
+    !rows.some((a) => a !== r && rows.some((b) => b !== r && b !== a && near(a.m.min + b.m.min, r.m.min, 1) && near(a.m.mi + b.m.mi, r.m.mi, 0.15)))
+  );
+}
+
 export function parseCard(input: CardInput, opts?: ParseOptions): ParsedOffer {
   // Lines: prefer boxed lines from native; fall back to plain text with synthetic geometry.
   let raw = input.lines.length > 0 ? input.lines : textToLines(input.text);
   raw = joinRowFragments([...raw].sort((a, b) => a.y - b.y || a.x - b.x));
+  // vc20: never read RideOffer's own verdict card (a stale overlay frame, or a screenshot /
+  // thumbnail of one inside another app). Its lines are dropped; two or more of them mean
+  // the screen shows our card, so nothing on it can be trusted as an offer.
+  const ownLines = raw.filter((l) => OWN_CARD_RE.test(normalizeLine(l.text)));
+  if (ownLines.length > 0) raw = raw.filter((l) => !OWN_CARD_RE.test(normalizeLine(l.text)));
+  const ownCard = ownLines.length >= 2;
 
   // Privacy first: strip rider names before anything is parsed or kept.
   const sanitized = sanitizeLines(
@@ -894,6 +968,43 @@ export function parseCard(input: CardInput, opts?: ParseOptions): ParsedOffer {
     else if (pickupArea == null && stacked) pickupArea = readAreaAfter(lines, stacked.line.idx, 0.4);
     dropoffArea = null;
   }
+  // vc20: ride cards are graded ONLY from their two address rows (see addressRows). A line
+  // equal to their sum is the card's total and is ignored; anything other than exactly two
+  // rows, a missing fare, or our own card on screen → "Can't read this card".
+  let unreadable: string | null = null;
+  if (!delivery) {
+    const rows = addressRows(lines, platform);
+    if (ownCard || fare == null || rows.length !== 2) {
+      unreadable = CANT_READ;
+    } else {
+      const [a, b] = rows;
+      const swap = TRIP_WORDS.test(a.line.text) && !PICKUP_WORDS.test(a.line.text) && PICKUP_WORDS.test(b.line.text);
+      const [pu, tr] = swap ? [b, a] : [a, b];
+      const okPu = plausible.pickupMin(pu.m.min) && plausible.pickupMi(pu.m.mi) && plausible.speed(pu.m.mi, pu.m.min, 1, 75);
+      const okTr = plausible.tripMin(tr.m.min) && plausible.tripMi(tr.m.mi) && plausible.speed(tr.m.mi, tr.m.min, 3, 85);
+      if (!okPu || !okTr) {
+        unreadable = CANT_READ;
+      } else {
+        pickupMin = pu.m.min;
+        pickupMi = pu.m.mi;
+        tripMin = tr.m.min;
+        tripMi = tr.m.mi;
+        // Totals are the app's own sum. A total read from the card is kept only when it
+        // agrees (it is never an input), otherwise replaced by the sum.
+        const sumMin = pickupMin + tripMin;
+        const sumMi = r3(pickupMi + tripMi);
+        if (layout || (totalMin != null && Math.abs(totalMin - sumMin) > 0.5) || (totalMi != null && Math.abs(totalMi - sumMi) > 0.05)) {
+          totalMin = sumMin;
+          totalMi = sumMi;
+        }
+        pickupArea = readAreaAfter(lines, pu.line.idx) ?? pickupArea;
+        dropoffArea = readAreaAfter(lines, tr.line.idx) ?? dropoffArea;
+      }
+    }
+    if (unreadable) {
+      pickupMin = pickupMi = tripMin = tripMi = totalMin = totalMi = null;
+    }
+  }
   const riderRating = pick('riderRating', 'riderRating', (v) => plausible.rating(v as number | null));
   const offerType = pick('offerType', 'offerType', (v) => typeof v === 'string' && v.length > 0);
 
@@ -945,6 +1056,7 @@ export function parseCard(input: CardInput, opts?: ParseOptions): ParsedOffer {
     fallbackFields,
     confidence,
     rawText: fullText,
+    unreadable,
   };
 }
 

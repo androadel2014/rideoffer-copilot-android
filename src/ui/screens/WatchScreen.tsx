@@ -1,3 +1,4 @@
+import { ScreenWatcher } from '../../../modules/screen-watcher';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { recordTimeEstimated } from '../../engine/evaluate';
@@ -49,6 +50,7 @@ export function WatchScreen() {
   const waitStartedAt = useStore(appStore, (s) => s.waitStartedAt);
   const sessionStartedAt = useStore(appStore, (s) => s.sessionStartedAt);
   const overlayAllowed = useStore(appStore, (s) => s.overlayAllowed);
+  const usageAccess = useStore(appStore, (s) => s.usageAccess);
   const stopNotice = useStore(appStore, (s) => s.stopNotice);
   const keyRejected = useStore(appStore, (s) => s.sync.keyRejected);
   const syncEnabled = useStore(settingsStore, (s) => s.settings.sync.enabled);
@@ -125,6 +127,12 @@ export function WatchScreen() {
               title="Verdict on top of offers"
               sub={overlayAllowed ? 'Display over other apps is on' : 'Needs one permission · tap to set up'}
               onPress={overlayAllowed ? undefined : () => nav.push({ name: 'permission', kind: 'overlay_needed' })}
+            />
+            <ReadyRow
+              ok={usageAccess}
+              title="Reads only Uber and Lyft"
+              sub={usageAccess ? 'Usage access is on' : 'Turn on Usage access · no verdicts until it is on'}
+              onPress={usageAccess ? undefined : () => void ScreenWatcher.openUsageAccessSettings()}
             />
             <ReadyRow ok title="Screen capture" sub="Android asks each time you start" />
             <ReadyRow

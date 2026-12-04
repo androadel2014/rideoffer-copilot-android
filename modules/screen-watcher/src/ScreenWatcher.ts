@@ -83,6 +83,8 @@ interface NativeScreenWatcher {
   canDrawOverlays(): boolean;
   openOverlaySettings(): Promise<boolean>;
   openAppSettings(): Promise<boolean>;
+  hasUsageAccess?(): boolean;
+  openUsageAccessSettings?(): Promise<boolean>;
   startWatching(): Promise<StartResult>;
   stopWatching(): Promise<boolean>;
   showOverlay(payload: OverlayPayload): Promise<boolean>;
@@ -115,6 +117,24 @@ export const ScreenWatcher = {
   canDrawOverlays(): boolean {
     try {
       return Native?.canDrawOverlays() ?? false;
+    } catch {
+      return false;
+    }
+  },
+  /**
+   * vc20: usage access lets the watcher tell when the Uber or Lyft driver app is in front.
+   * Without it no offer is read (the native side fails closed).
+   */
+  hasUsageAccess(): boolean {
+    try {
+      return Native?.hasUsageAccess?.() ?? false;
+    } catch {
+      return false;
+    }
+  },
+  async openUsageAccessSettings(): Promise<boolean> {
+    try {
+      return (await Native?.openUsageAccessSettings?.()) ?? false;
     } catch {
       return false;
     }

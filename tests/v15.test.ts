@@ -32,14 +32,16 @@ const VC14_LOGIC: Record<string, string> = {
   'src/db/database.ts': 'fac5949c4ac0e5a595e924edfb79174ea0d4175c9f34f305cc7664eb38695773',
   'src/engine/costEngine.ts': '3abe4067c58d8e177862c91e6c2485d3a8a14c0e0463eab35e2bb396e8a75d99',
   // vc17: deliberately changed (hourly figures marked ≈ when the total time was not fully read).
-  'src/engine/evaluate.ts': '365c14ce7366f4d206950495eed27a9685d4acb79ed33706a192c63bd5716ea3',
+  // vc20: evaluate.ts deliberately changed (a card the parser marks unreadable is never graded; reason "Can't read this card").
+  'src/engine/evaluate.ts': 'e65ccadd21ea961f6fbc1823a5473ef0c080d50ac05ca04a8fec94132d88a720',
   'src/engine/grading.ts': 'f050e8aae78ead3fd0c57b22eabb29cc82ef4ddffb033c9b84cadd6c857262ea',
   'src/engine/market.ts': '1c87a4467e9cc9d3ac4b6f8ba2dbd12694e0d32ec84137e35cf0ce94b3b872b9',
   // vc18: overlay.ts deliberately changed (display only: a stored x.5 $/hr is shown from the
   // unrounded figure, so $15.49/hr reads $15/hr like the reason line). Grading untouched.
   'src/engine/overlay.ts': 'a246c2c6265df53a9a28b135327782e79083d401183a39f293c4a73899cf0763',
   'src/engine/records.ts': '6ff9e2a6d9f9bea65e9ceb6241c9a918491b37e6501f0ab0aff44a346297d9c1',
-  'src/engine/types.ts': '291418e242748875e64163830c7ee3a2c8d09824bdbe636e7ffb73672ec63cc2',
+  // vc20: types.ts deliberately changed (ParsedOffer.unreadable).
+  'src/engine/types.ts': '3233fcb18652db0715091e2f89723dee8478448f67c9a0eced90f27222706aa6',
   'src/engine/waitTracker.ts': '25735c7fbefe5f83d760d00d1260638c33bbbedfde09e464161600445006ceeb',
   'src/engine/zones.ts': 'a088b71eb0aad3ae42fdb4761d647f8101506935261916e39f91d9d877141b7c',
   'src/export/exporter.ts': 'a3961e1d4badd0ae12438570ae79796c4ef37dc10ce54cd46f3d2b23a6a86d83',
@@ -51,9 +53,11 @@ const VC14_LOGIC: Record<string, string> = {
   // vc16: parser.ts deliberately changed (delivery / catering offers, Defect C).
   // vc18: parser.ts deliberately changed again (Trip Radar segment layout: header = total).
   // vc19: parser.ts deliberately changed again (segment rows split by OCR are joined; unit forms; segment decimal).
-  'src/ocr/parser.ts': '1436e2bff76a585e6cfe6f3a1683ac3b37a417761628f495e8e1ef5d1064dc38',
+  // vc20: parser.ts deliberately changed again (only the two address rows are legs; own-card text rejected; exactly two rows required).
+  'src/ocr/parser.ts': 'ceadde126b5567175050efdb865538e1b94e143586ee55def52ff13d49701fa7',
   'src/privacy/sanitize.ts': '5fe7f2a374c946f48f93eb69f5a94fe254de6a0d6878df128bea4383c394454b',
-  'src/state/appStore.ts': 'ec86f2d9da1032cfaa21a88a99254912c2d623aa4be984c72c51c97de93ae83c',
+  // vc20: appStore.ts deliberately changed (usageAccess flag for the foreground gate).
+  'src/state/appStore.ts': '8806d2357069104a17ecb097fd630b9e16966d5405def2bb5454e62a37c5a754',
   'src/state/costCard.ts': '8feac9f331f4bedf59323fa605fe41f07c2779850caeab3df7cf6a42a008f153',
   'src/state/costStore.ts': 'd58d44c7d5fd38c209c42948a496fbbd2eb0c1370b18aa6f992c7075a05c6cbd',
   'src/state/createStore.ts': '647c19ea75f14a25f565796b737cac79ea630c2e795889413fc52e1c836fcea6',
@@ -63,7 +67,8 @@ const VC14_LOGIC: Record<string, string> = {
   // vc17: deliberately changed (hourly figures marked ≈ when the total time was not fully read).
   // vc18: watchController.ts deliberately changed (design pass: the overlay payload carries
   // the shared card rows and colours from verdictCard.ts). Display only.
-  'src/state/watchController.ts': '1edf8ebf9bfe2ac2eb7fe3e50babd158a490846b1eb498f6b3298ef30d638d4c',
+  // vc20: watchController.ts deliberately changed (usage access refreshed with the overlay permission).
+  'src/state/watchController.ts': '9fc253a22babe809d9aa107483ce152cc2b1a9068c93a0e05bc8f7e6e0bd5e71',
   // vc18: new display-only module, the one description of the verdict card.
   'src/state/verdictCard.ts': 'f9dac2b8bce7cbd85e63c17f2eb747f0d1de72f732616d630d40350c3fb13d4d',
   'src/sync/payload.ts': '640f3160252a6997a770480a21ff1186d2f32d1bc11cbc4d769a7248fdd736b7',

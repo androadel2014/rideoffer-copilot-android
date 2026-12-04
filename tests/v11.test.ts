@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gradeOffer } from '../src/engine/grading';
 import { buildOverlay, cleanAnchor, KM_LABEL, MILE_LABEL } from '../src/engine/overlay';
-import { evaluateInput, toRecord } from '../src/engine/evaluate';
+import { evaluateInput, gradeParsed, toRecord } from '../src/engine/evaluate';
 import { formatFor, KM_PER_MI } from '../src/engine/market';
-import { parseCard } from '../src/ocr/parser';
+import { CANT_READ, parseCard } from '../src/ocr/parser';
 import { DEFAULT_GRADING, DEFAULT_SETTINGS, DEFAULT_ZONES } from '../src/config/defaults';
 import { normalizeSettings } from '../src/config/validate';
 import { offersToCsv, toJsonExport } from '../src/export/format';
@@ -72,25 +72,26 @@ test('parser: "Total" line is read separately and never mistaken for pickup or t
   assert.equal(p.riderRating, 4.9);
 });
 
-test('parser: a missing pickup leg is filled from total − trip', () => {
+test('parser: a missing pickup leg is NOT filled from total − trip (vc20: both address rows are required)', () => {
+  // vc11–vc19 derived the pickup from the card total. Since vc20 (owner's order) a ride is
+  // graded only from its two address rows; with one missing, the card can't be read.
   const p = parseCard(card(LYFT_TOTAL_NO_PICKUP));
-  assert.equal(p.pickupMi, 2.1);
-  assert.equal(p.pickupMin, 6);
-  assert.ok(p.fallbackFields.includes('pickupMi'));
-  const g = gradeOffer(p, DEFAULT_GRADING, DEFAULT_ZONES);
-  assert.equal(g.totalMi, 12.5);
-  assert.ok(!g.flags.includes('Pickup not read'));
+  assert.equal(p.pickupMi, null);
+  assert.equal(p.pickupMin, null);
+  assert.equal(p.unreadable, CANT_READ);
+  const g = gradeParsed(p, DEFAULT_SETTINGS, DEFAULT_ZONES).grade;
+  assert.equal(g.gradable, false);
+  assert.equal(g.reason, CANT_READ);
 });
 
-test('grading: a card that only shows a total is graded on that total', () => {
+test('grading: a ride card that only shows a total is NOT graded on it (vc20: both address rows are required)', () => {
   const p = parseCard(card(TOTAL_ONLY));
   assert.equal(p.tripMi, null);
-  assert.equal(p.totalMi, 14);
-  assert.equal(p.totalMin, 30);
-  const g = gradeOffer(p, DEFAULT_GRADING, DEFAULT_ZONES);
-  assert.equal(g.gradable, true);
-  assert.equal(g.totalMi, 14);
-  assert.ok(g.flags.includes('Graded on card total'));
+  assert.equal(p.totalMi, null, 'the card total is never an input');
+  assert.equal(p.unreadable, CANT_READ);
+  const g = gradeParsed(p, DEFAULT_SETTINGS, DEFAULT_ZONES).grade;
+  assert.equal(g.gradable, false);
+  assert.equal(g.reason, CANT_READ);
 });
 
 // --- Rider rating, never rider names ----------------------------------------------------------

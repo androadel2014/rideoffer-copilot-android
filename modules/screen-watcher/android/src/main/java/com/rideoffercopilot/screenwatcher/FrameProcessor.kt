@@ -52,6 +52,8 @@ import java.util.concurrent.TimeUnit
 internal class FrameProcessor(
   private val overlayRectInCapture: () -> Rect?,
   private val emit: (String, Map<String, Any?>) -> Unit,
+  /** vc20: true only while the Uber or Lyft driver app is in front (ForegroundApp). */
+  private val inDriverApp: () -> Boolean = { true },
 ) {
   private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
 
@@ -96,6 +98,23 @@ internal class FrameProcessor(
     try {
       if (closed) return
       val now = SystemClock.elapsedRealtime()
+
+      // vc20: foreground gate. Offers are read, and verdicts drawn, only over the Uber or Lyft
+      // driver app. Anywhere else (a chat, the gallery, our own app) nothing is analysed and
+      // any verdict on screen is taken down at once.
+      if (!inDriverApp()) {
+        if (activeSeq != 0L) endCard()
+        if (suspendRequested) {
+          suspendRequested = false
+          OverlayController.resumeAfterRead()
+        }
+        OverlayController.notInDriverApp()
+        lastButton = null
+        candidateUntil = 0L
+        prevThumb = null
+        updateState("other")
+        return
+      }
 
       // A) Is the emitted card still there? (pixels only; never clears the verdict)
       var contentChanged = false

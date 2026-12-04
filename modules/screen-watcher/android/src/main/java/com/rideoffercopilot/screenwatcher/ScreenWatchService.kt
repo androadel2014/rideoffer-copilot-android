@@ -141,6 +141,8 @@ class ScreenWatchService : Service() {
           android.graphics.Rect((r.left * k).toInt(), (r.top * k).toInt(), (r.right * k).toInt(), (r.bottom * k).toInt())
         },
         emit = { name, body -> WatchBus.emit(name, body) },
+        // vc20: read offers only while the Uber or Lyft driver app is in front.
+        inDriverApp = { ForegroundApp.driverAppInFront(applicationContext) },
       )
     } catch (t: Throwable) {
       teardown(s)

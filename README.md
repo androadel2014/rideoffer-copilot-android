@@ -8,6 +8,12 @@ A copilot for Uber/Lyft drivers in the DC metro. Tap **Start Watching** before g
 
 ---
 
+## What's new in versionCode 20 (1.9.1): address rows only, Uber/Lyft only
+- A ride is graded only from its two address rows (pickup row, dropoff row). The total line is ignored, never summed, and a verdict needs a fare plus both rows; otherwise "Can't read this card". Fixes a card read as 76 min / 36.4 mi (header taken as both legs).
+- Offers are read, and verdicts drawn, only while the Uber or Lyft driver app is in front (Usage access, not an Accessibility Service; fails closed). Fixes a phantom verdict over a chat app.
+- RideOffer's own card text on screen is never read as an offer.
+- CHECK card: no rate footnote, no "—" placeholders. See CHANGELOG-vc20.md.
+
 ## What's new in versionCode 19 (1.9.0): Priority cards and split OCR rows
 - Fixes an Uber Priority card shown as CHECK ("Couldn't read trip length") although both segments were printed. OCR had returned the trip row as two pieces, "44 mins" and "(11.1 mi)"; the parser now joins same-row pieces back together.
 - Accepts min / mins / minute / minutes and hr / hrs / hour / hours, in the parser and the native offer detector.

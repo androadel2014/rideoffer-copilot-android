@@ -174,9 +174,12 @@ function Figure({ label, value, subLabel, sub, size }: { label: string; value: s
       >
         {value}
       </Text>
-      <Text style={styles.vpSubValue} numberOfLines={1} accessibilityLabel={`${subLabel} ${sub}`}>
-        {sub}
-      </Text>
+      {/* vc20: no "—" placeholder under a dashed figure (CHECK card), same as the overlay. */}
+      {sub && sub !== '—' ? (
+        <Text style={styles.vpSubValue} numberOfLines={1} accessibilityLabel={`${subLabel} ${sub}`}>
+          {sub}
+        </Text>
+      ) : null}
     </View>
   );
 }

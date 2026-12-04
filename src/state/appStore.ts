@@ -21,6 +21,8 @@ export interface AppState {
   /** Start of the currently open wait (ms) or null. */
   waitStartedAt: number | null;
   overlayAllowed: boolean;
+  /** vc20: usage access granted (offers are read only while Uber / Lyft is in front). */
+  usageAccess: boolean;
   /** Plain-English reason the last session ended, shown once on the Watch screen. */
   stopNotice: string | null;
   sync: {
@@ -43,6 +45,7 @@ export const appStore = createStore<AppState>({
   lastOffer: null,
   waitStartedAt: null,
   overlayAllowed: false,
+  usageAccess: false,
   stopNotice: null,
   sync: { lastAttemptAt: null, lastOutcome: null, keyRejected: false, pending: 0, busy: false },
   historyVersion: 0,
